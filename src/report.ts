@@ -141,7 +141,11 @@ function mdTable(rows: string[][]): string {
 }
 
 function fence(s: string): string {
-  return "```\n" + s + "\n```";
+  // A multi-line diagnostic can itself include a Markdown fence.
+  let width = 3;
+  for (const match of s.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+  const marker = "`".repeat(width);
+  return marker + "\n" + s + "\n" + marker;
 }
 
 /** shields.io static badge for a project README. */
@@ -203,16 +207,16 @@ export function renderMarkdown(r: Report): string {
   }
   const section = (title: string, entries: DiffEntry[]) => {
     if (!entries.length) return;
-    out.push("", `### ${title}`, "");
-    for (const e of entries) out.push(`${tags(e).trim() || "persistent"}`, "", fence(e.text), "");
+    out.push("", `### ${title}`);
+    for (const e of entries) out.push("", `${tags(e).trim() || "persistent"}`, "", fence(e.text));
   };
   section("Missing in tsrs", d.missing);
   section("Extra in tsrs", d.extra);
   if (d.changed.length) {
-    out.push("", "### Different text", "");
+    out.push("", "### Different text");
     for (const e of d.changed) {
-      out.push(`${tags(e).trim() || "persistent"}`, "", `${r.baseline.name}:`, fence(e.baselineText), "tsrs:", fence(e.text), "");
+      out.push("", `${tags(e).trim() || "persistent"}`, "", `${r.baseline.name}:`, fence(e.baselineText), "tsrs:", fence(e.text));
     }
   }
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  return out.join("\n").trimEnd() + "\n";
 }
