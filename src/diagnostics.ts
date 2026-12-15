@@ -1,5 +1,7 @@
 // Parse `--pretty false` compiler output and align two diagnostic sets by (file, line, code).
 
+import { posix, win32 } from "node:path";
+
 export interface Diagnostic {
   kind: "file" | "global" | "other";
   file: string;
@@ -16,7 +18,7 @@ const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+): (.*)$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const prefix = cwd ? toSlash(cwd).replace(/\/?$/, "/") : undefined;
+  const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (line === "") continue;
@@ -27,7 +29,7 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
     }
     let m = FILE_RE.exec(line);
     if (m) {
-      let file = toSlash(m[1]!);
+      let file = normalizePath(m[1]!);
       if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
       out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6]! });
       continue;
@@ -43,8 +45,13 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   return out;
 }
 
-function toSlash(p: string): string {
-  return p.replace(/\\/g, "/");
+/** Normalize lexical paths only; source files need not exist on the reporting host. */
+function normalizePath(p: string): string {
+  const slash = p.replace(/\\/g, "/");
+  if (/^(?:[A-Za-z]:\/|\/\/[^/])/.test(slash)) {
+    return win32.normalize(slash).replace(/\\/g, "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+  }
+  return posix.normalize(slash);
 }
 
 export function formatDiagnostic(d: Diagnostic): string {
