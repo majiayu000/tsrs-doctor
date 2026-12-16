@@ -214,6 +214,9 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (positionals[0] === "vscode") {
+    if (positionals.length > 2 || passthrough.length || Object.keys(values).some((key) => key !== "undo")) {
+      throw new DoctorError("Usage: tsrs-doctor vscode [dir] [--undo]");
+    }
     const root = resolve(positionals[1] ?? ".");
     if (values.undo) undoVscode(root);
     else setupVscode(root);
