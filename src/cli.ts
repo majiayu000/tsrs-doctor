@@ -3,7 +3,7 @@
 
 import { parse as parseJsonc } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   alignDiagnostics,
@@ -171,6 +171,11 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
   return n;
 }
 
+/** Keep each path a single argument in the suggested POSIX command. */
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_./+-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const config = parseJsonc(readFileSync(tsconfigPath, "utf8"), [], { allowTrailingComma: true }) ?? {};
@@ -179,7 +184,11 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const refs = config.references
     .map((r: { path?: string }) => r.path)
     .filter((p: unknown): p is string => typeof p === "string")
-    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${join(base, p)}`);
+    .map((p: string) => {
+      const ref = isAbsolute(p) ? p : join(base, p);
+      const option = ref.startsWith("-") ? "--project=" : "-p ";
+      return `  tsrs-doctor ${dir === "." ? "" : shellArg(dir) + " "}${option}${shellArg(ref)}`;
+    });
   throw new DoctorError(
     `${tsconfig} only lists project references, so it type-checks no files. Run one of:\n${refs.join("\n")}`,
   );
