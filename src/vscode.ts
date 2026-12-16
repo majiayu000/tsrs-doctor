@@ -1,6 +1,6 @@
 // Point VS Code's TypeScript 7 extension at the project's own tsrs (oxc-project/tsrs#661), reversibly.
 
-import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
+import { applyEdits, createScanner, modify, parse, SyntaxKind, type ParseError } from "jsonc-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
@@ -97,6 +97,18 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   );
 }
 
+function commentsIn(text: string): string[] {
+  const scanner = createScanner(text);
+  const comments: string[] = [];
+  for (let token = scanner.scan(); token !== SyntaxKind.EOF; token = scanner.scan()) {
+    if (token === SyntaxKind.LineCommentTrivia || token === SyntaxKind.BlockCommentTrivia) {
+      const offset = scanner.getTokenOffset();
+      comments.push(text.slice(offset, offset + scanner.getTokenLength()));
+    }
+  }
+  return comments;
+}
+
 export function undoVscode(root: string, log: (s: string) => void = console.log): void {
   const backupPath = join(root, BACKUP);
   if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
@@ -105,15 +117,26 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
 
   if (existsSync(settingsPath)) {
     let { text } = readSettings(settingsPath);
+    const originalComments = backup.settingsExisted ? [] : commentsIn(text);
     // Restore only our keys, so edits made after setup survive.
     for (const key of Object.keys(SETTINGS_TO_WRITE)) {
       text = applyEdits(text, modify(text, [key], key in backup.previous ? backup.previous[key] : undefined, FORMAT));
     }
     const remaining = parse(text, [], { allowTrailingComma: true }) ?? {};
-    if (!backup.settingsExisted && Object.keys(remaining).length === 0) {
+    const toolCreatedAndEmpty = !backup.settingsExisted && Object.keys(remaining).length === 0;
+    if (toolCreatedAndEmpty && originalComments.length === 0) {
       rmSync(settingsPath);
       log(`Removed ${SETTINGS} (it did not exist before setup).`);
     } else {
+      if (toolCreatedAndEmpty) {
+        // Removing an adjacent property can consume its comment trivia. With
+        // no settings left, keep the user's comments in their original order.
+        const remainingComments = commentsIn(text);
+        if (originalComments.length !== remainingComments.length ||
+            originalComments.some((comment, i) => comment !== remainingComments[i])) {
+          text = "{\n  " + originalComments.join("\n  ") + "\n}\n";
+        }
+      }
       writeFileSync(settingsPath, text);
       log(`Restored ${Object.keys(SETTINGS_TO_WRITE).join(", ")} in ${SETTINGS}.`);
     }
