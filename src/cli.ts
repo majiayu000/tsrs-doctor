@@ -16,6 +16,7 @@ import {
   type Diagnostic,
   type Side,
 } from "./diagnostics.ts";
+import { sameOutput } from "./outputs.ts";
 import { renderMarkdown, renderTerminal, differenceCount, type Measure, type Report } from "./report.ts";
 import { DoctorError, resolveBaseline, resolveTsrs, tsVersionOf } from "./resolve.ts";
 import { crashReason, runOnce, stats, type RunResult } from "./run.ts";
@@ -57,6 +58,9 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const runs = positiveInt(values.runs as string | undefined, 3, "--runs");
   const timeout = positiveInt(values.timeout as string | undefined, 600, "--timeout");
 
+  if (typeof values.json === "string" && typeof values.md === "string" && sameOutput(values.json, values.md)) {
+    throw new DoctorError("--json and --md must write to different files");
+  }
   const [baseline, tsrs] = await Promise.all([
     resolveBaseline(projectDir, values.baseline as string | undefined),
     resolveTsrs(projectDir, values.tsrs as string | undefined),
