@@ -55,6 +55,16 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const settingsExisted = existsSync(settingsPath);
   const { text, value } = settingsExisted ? readSettings(settingsPath) : { text: "{}\n", value: {} };
 
+  const executable = join("node_modules", ".bin", "tsrs");
+  const binary = join(root, executable);
+  if (!existsSync(binary)) {
+    throw new DoctorError(`No ${executable} in ${root}; reinstall the project's tsrs package.`);
+  }
+  const version = binaryVersion(binary);
+  if (!version.includes("tsrs")) {
+    throw new DoctorError(`${binary} --version printed "${version}", which is not tsrs.`);
+  }
+
   mkdirSync(join(root, TSDK_DIR), { recursive: true });
   const backupPath = join(root, BACKUP);
   if (existsSync(backupPath)) {
@@ -74,12 +84,8 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   chmodSync(shimPath, 0o755);
   writeFileSync(settingsPath, setKeys(text, SETTINGS_TO_WRITE));
 
-  const version = binaryVersion(shimPath);
-  if (!version.includes("tsrs")) {
-    throw new DoctorError(`${shimPath} --version printed "${version}", which is not tsrs.`);
-  }
   log(`Wrote ${TSDK_DIR}/tsgo and ${SETTINGS} (${Object.keys(SETTINGS_TO_WRITE).join(", ")}).`);
-  log(`Checked: ${TSDK_DIR}/tsgo --version -> ${version}`);
+  log(`Checked: ${executable} --version -> ${version}`);
   log(
     [
       "Next in VS Code:",
