@@ -170,7 +170,7 @@ function tail(s: string, lines = 20): string {
 function positiveInt(v: string | undefined, def: number, flag: string): number {
   if (v === undefined) return def;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new DoctorError(`${flag} must be a positive integer, got "${v}"`);
+  if (!Number.isSafeInteger(n) || n < 1) throw new DoctorError(`${flag} must be a positive safe integer, got "${v}"`);
   return n;
 }
 
