@@ -155,3 +155,22 @@ describe("cli", () => {
     expect(run(["--bogus"]).code).toBe(2);
   });
 });
+
+test("solution guidance tolerates null and malformed reference entries", () => {
+  const root = mkdtempSync(join(tmpdir(), "tsrs-solution-refs-"));
+  try {
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+      files: [], references: [null, 42, {}, { path: "" }, { path: "./packages/valid" }],
+    }));
+    const result = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../src/cli.ts"), "."], {
+      cwd: root, stdout: "pipe", stderr: "pipe",
+    });
+    const stderr = result.stderr.toString();
+    expect(result.exitCode).toBe(2);
+    expect(stderr).toContain("only lists project references");
+    expect(stderr).toContain("tsrs-doctor -p " + join("packages", "valid"));
+    expect(stderr.match(/tsrs-doctor -p /g)).toHaveLength(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
