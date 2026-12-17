@@ -180,12 +180,11 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || config.include) return;
   const base = dirname(tsconfig);
   const refs = config.references
-    .map((r: { path?: string }) => r.path)
-    .filter((p: unknown): p is string => typeof p === "string")
+    .map((r: { path?: unknown } | null) => r?.path)
+    .filter((p: unknown): p is string => typeof p === "string" && p.trim() !== "")
     .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${join(base, p)}`);
-  throw new DoctorError(
-    `${tsconfig} only lists project references, so it type-checks no files. Run one of:\n${refs.join("\n")}`,
-  );
+  const hint = refs.length ? `Run one of:\n${refs.join("\n")}` : "Pass a project that contains source files with -p.";
+  throw new DoctorError(`${tsconfig} only lists project references, so it type-checks no files. ${hint}`);
 }
 
 export async function main(argv: string[]): Promise<number> {
