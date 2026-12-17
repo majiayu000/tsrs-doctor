@@ -30,7 +30,19 @@ function findPackageDir(from: string, name: string): string | undefined {
 }
 
 function readVersion(pkgDir: string): string {
-  return JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")).version;
+  const manifest = join(pkgDir, "package.json");
+  let metadata: { version?: unknown } | null;
+  try {
+    metadata = JSON.parse(readFileSync(manifest, "utf8"));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new DoctorError(`${manifest}: could not read package metadata: ${reason}`);
+  }
+  const version = metadata?.version;
+  if (typeof version !== "string" || !version.trim()) {
+    throw new DoctorError(`${manifest}: expected a non-empty package version string`);
+  }
+  return version;
 }
 
 async function exeFromPackage(pkgDir: string): Promise<string> {
