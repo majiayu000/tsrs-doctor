@@ -4,6 +4,7 @@ import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
+import { duplicateSetting } from "./settings.ts";
 
 export const TSDK_DIR = ".vscode/tsrs-tsdk";
 const SETTINGS = ".vscode/settings.json";
@@ -38,6 +39,8 @@ function readSettings(path: string): { text: string; value: Record<string, unkno
   if (errors.length || typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new DoctorError(`${path} is not a valid JSON object; fix it before running tsrs-doctor vscode.`);
   }
+  const duplicate = duplicateSetting(text, Object.keys(SETTINGS_TO_WRITE));
+  if (duplicate) throw new DoctorError(`${path} has duplicate "${duplicate}" settings; keep only one before continuing.`);
   return { text, value };
 }
 

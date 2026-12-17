@@ -79,7 +79,7 @@ export interface Alignment {
   missing: Diagnostic[];
   /** In tsrs only. */
   extra: Diagnostic[];
-  /** Same file, line and code, different column or text. */
+  /** Same file, line and code, different column, category or text. */
   changed: Changed[];
 }
 

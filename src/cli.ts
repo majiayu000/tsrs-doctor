@@ -47,6 +47,9 @@ function log(s: string) {
 }
 
 async function compare(dir: string, values: Record<string, string | boolean | undefined>, passthrough: string[]) {
+  for (const option of ["project", "baseline", "tsrs", "json", "md"]) {
+    if (values[option] === "") throw new DoctorError(`--${option} requires a non-empty path`);
+  }
   const projectDir = resolve(dir);
   const project = (values.project as string | undefined) ?? "tsconfig.json";
   const projectPath = resolve(projectDir, project);
