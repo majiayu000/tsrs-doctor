@@ -17,6 +17,7 @@ const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d
 const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+): (.*)$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
+  const normalizePath = pathNormalizer();
   const out: Diagnostic[] = [];
   const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
   for (const raw of output.split(/\r?\n/)) {
@@ -45,8 +46,22 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   return out;
 }
 
+// Compilers commonly print many consecutive diagnostics for one file.
+// Keep just the last raw spelling, scoped to this invocation.
+function pathNormalizer() {
+  let previous: string | undefined;
+  let normalized: string;
+  return (path: string) => {
+    if (path !== previous) {
+      normalized = normalizeLexicalPath(path);
+      previous = path;
+    }
+    return normalized;
+  };
+}
+
 /** Normalize lexical paths only; source files need not exist on the reporting host. */
-function normalizePath(p: string): string {
+function normalizeLexicalPath(p: string): string {
   const slash = p.replace(/\\/g, "/");
   if (/^(?:[A-Za-z]:\/|\/\/[^/])/.test(slash)) {
     return win32.normalize(slash).replace(/\\/g, "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
@@ -149,11 +164,29 @@ export function hasDifferences(a: Alignment): boolean {
 export function unstableKeys(runs: Diagnostic[][]): Set<string> {
   const unstable = new Set<string>();
   if (runs.length < 2) return unstable;
-  const counts = runs.map((r) => countBy(r, exactKey));
-  const all = new Set(counts.flatMap((c) => [...c.keys()]));
-  for (const k of all) {
-    const first = counts[0]!.get(k) ?? 0;
-    if (counts.some((c) => (c.get(k) ?? 0) !== first)) unstable.add(k);
+  // Each identity needs only the initial multiplicity and its most recent run.
+  // A null entry records a known change without disturbing first-seen order.
+  const counts = new Map<string, { first: number; run: number; count: number } | null>();
+  for (const [run, diagnostics] of runs.entries()) {
+    for (const d of diagnostics) {
+      const key = exactKey(d);
+      const seen = counts.get(key);
+      if (seen === null) continue;
+      if (!seen) {
+        counts.set(key, run === 0 ? { first: 1, run, count: 1 } : null);
+      } else if (seen.run === run) {
+        seen.count++;
+        if (run === 0) seen.first++;
+      } else if (seen.run + 1 !== run || seen.count !== seen.first) {
+        counts.set(key, null);
+      } else {
+        seen.run = run;
+        seen.count = 1;
+      }
+    }
+  }
+  for (const [key, seen] of counts) {
+    if (!seen || seen.run !== runs.length - 1 || seen.count !== seen.first) unstable.add(key);
   }
   return unstable;
 }
@@ -176,10 +209,4 @@ export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) =>
     if (side === "extra") return !tsrsLeft.has(exactKey(d));
     return !groupsLeft.has(diagKey(d));
   };
-}
-
-function countBy<T>(items: T[], key: (t: T) => string): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const it of items) m.set(key(it), (m.get(key(it)) ?? 0) + 1);
-  return m;
 }
