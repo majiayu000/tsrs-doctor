@@ -36,7 +36,8 @@ export function crashReason(r: RunResult): string | undefined {
   if (r.timedOut) return "timed out";
   if (r.signal) return `killed by ${r.signal}`;
   if (r.exitCode !== 0 && r.exitCode !== 1 && r.exitCode !== 2) return `exit code ${r.exitCode}`;
-  if (/\bpanic(ked)?\b/i.test(r.stderr)) return "panic in stderr";
+  // Recognize native crash headers, not the word panic in a diagnostic path.
+  if (/^(?:panic:|thread [^\r\n]+ panicked at\b)/m.test(r.stderr)) return "panic in stderr";
   return undefined;
 }
 
