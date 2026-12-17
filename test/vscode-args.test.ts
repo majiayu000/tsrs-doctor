@@ -37,3 +37,42 @@ test("invalid undo leaves workspace settings and the original backup alone", () 
   expect(vscode("--undo").exitCode).toBe(0);
   expect(existsSync(backup)).toBe(false);
 });
+
+test("setup refuses duplicate managed keys, including escaped names, before writing a backup", () => {
+  mkdirSync(join(root, ".vscode"));
+  const settings = join(root, ".vscode/settings.json");
+  const original = '{"js/ts.tsdk.path":"a", /* other */ "js\\u002fts.tsdk.path":"b",}';
+  writeFileSync(settings, original);
+  const result = vscode();
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr.toString()).toContain("js/ts.tsdk.path");
+  expect(readFileSync(settings, "utf8")).toBe(original);
+  expect(existsSync(join(root, ".vscode/tsrs-tsdk"))).toBe(false);
+});
+
+test("undo refuses duplicate managed keys without losing the backup and can be retried", () => {
+  expect(vscode().exitCode).toBe(0);
+  const settings = join(root, ".vscode/settings.json");
+  const backup = join(root, ".vscode/tsrs-tsdk/backup.json");
+  const before = readFileSync(backup, "utf8");
+  const clean = readFileSync(settings, "utf8");
+  const edited = clean.replace("{", '{"js/ts.experimental.useTsgo":false,');
+  writeFileSync(settings, edited);
+  const result = vscode("--undo");
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr.toString()).toContain("js/ts.experimental.useTsgo");
+  expect(readFileSync(settings, "utf8")).toBe(edited);
+  expect(readFileSync(backup, "utf8")).toBe(before);
+  writeFileSync(settings, clean);
+  expect(vscode("--undo").exitCode).toBe(0);
+});
+
+test("a nested setting and a top-level setting with the same name are unambiguous", () => {
+  mkdirSync(join(root, ".vscode"));
+  const settings = join(root, ".vscode/settings.json");
+  const original = { "[typescript]": { "js/ts.tsdk.path": "nested" }, "js/ts.tsdk.path": "top" };
+  writeFileSync(settings, JSON.stringify(original));
+  expect(vscode().exitCode).toBe(0);
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(original);
+});

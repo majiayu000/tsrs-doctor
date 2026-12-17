@@ -65,11 +65,11 @@ tsrs-doctor handles all four.
 
 1. **Finds both compilers.** It uses the project's own `tsrs` and `typescript@7` / `@typescript/native-preview` when they are installed. Otherwise it falls back to the pair it bundles: tsrs 0.18.0 and the exact TypeScript 7.1 nightly that tsrs ports. It always runs the native binaries directly.
 2. **Times them fairly.** Runs alternate between the two compilers (`--runs`, default 3), each in a fresh process with `--noEmit` and no incremental cache. It reports the median and range of wall time, CPU time and peak RSS.
-3. **Aligns diagnostics by file, line and error code**, so output order doesn't matter. Each difference is classified as missing in tsrs, extra in tsrs, or same place with different text. Differences can also be tagged:
+3. **Aligns diagnostics by file, line and error code**, so output order doesn't matter. Each difference is classified as missing in tsrs, extra in tsrs, or a change in column, category or text. Differences can also be tagged:
    - *baseline unstable*: tsgo itself didn't agree across runs.
    - *gone in Go mode*: tsrs re-run with `--checkerAssignment go --noLazyMembers --checkers 4` no longer differs.
 
-   An untagged difference is the kind worth [reporting upstream](https://github.com/oxc-project/tsrs/issues).
+   *Go mode unverified* means the re-run was skipped or failed. An untagged difference is the kind worth [reporting upstream](https://github.com/oxc-project/tsrs/issues).
 4. **Warns about version skew** between the TypeScript commit tsrs ports and your tsgo.
 5. **Writes reports**: `--json` for CI and `--md` to paste into an issue.
 
@@ -79,7 +79,7 @@ Exit codes: `0` identical diagnostics, `1` differences or a crash/timeout, `2` t
 
 Requires [Bun](https://bun.sh). Supported platforms are macOS arm64 and Linux x64/arm64, the ones tsrs ships binaries for.
 
-Until the npm package is published, use the source checkout above. From any directory:
+To run from a source checkout, use its absolute path from any directory:
 
 ```sh
 bun /absolute/path/to/tsrs-doctor/bin/tsrs-doctor.js /path/to/your-project
