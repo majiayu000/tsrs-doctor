@@ -162,7 +162,13 @@ function mdTable(rows: string[][]): string {
 function fence(s: string): string {
   // A multi-line diagnostic can itself include a Markdown fence.
   let width = 3;
-  for (const match of s.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+  // One or two inline backticks can't affect a fence of at least three.
+  for (let start = s.indexOf("```"); start !== -1;) {
+    let end = start + 3;
+    while (s.charCodeAt(end) === 96) end++;
+    width = Math.max(width, end - start + 1);
+    start = s.indexOf("```", end);
+  }
   const marker = "`".repeat(width);
   return marker + "\n" + s + "\n" + marker;
 }
