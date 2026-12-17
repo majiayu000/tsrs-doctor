@@ -68,6 +68,22 @@ describe("cli", () => {
     expect(r.out).toContain("CRASH tsrs: exit code 101");
   });
 
+  test("reports malformed project JSONC before making a solution suggestion", () => {
+    const p = project("malformed-config", { "a.ts": "export {};\n" });
+    const config = join(p, "tsconfig.json");
+    writeFileSync(config, '{ "files": [], "references": [{ "path": "./lib" }], "broken": }');
+    const r = run([p]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(config + ": invalid JSONC");
+    expect(r.err).not.toContain("only lists project references");
+    expect(r.out).toBe("");
+
+    writeFileSync(config, '\uFEFF{ // valid JSONC\n "include": ["src"], }');
+    const valid = run([p, "--runs", "1"]);
+    expect(valid.code).toBe(0);
+    expect(valid.out).toContain("identical diagnostics");
+  });
+
   test("a solution-style tsconfig is an error that lists the referenced projects", () => {
     const p = join(dir, "solution");
     project("solution/packages/a", { "a.ts": `export const x: number = "s";\n` });
