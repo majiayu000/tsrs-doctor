@@ -120,10 +120,14 @@ export function renderTerminal(r: Report): string {
     `diagnostics: ${r.baseline.name} ${d.baselineCount}, tsrs ${d.tsrsCount}; ` +
       `same ${d.same}, missing in tsrs ${d.missing.length}, extra in tsrs ${d.extra.length}, changed ${d.changed.length}`,
   );
+  // Only the terminal preview is capped; the other formats retain every entry.
+  const missing = d.missing.slice(0, TERMINAL_LIMIT);
+  const extra = d.extra.slice(0, TERMINAL_LIMIT - missing.length);
+  const changed = d.changed.slice(0, TERMINAL_LIMIT - missing.length - extra.length);
   const lines: string[] = [
-    ...d.missing.map((e) => `- ${firstLine(e.text)}${tags(e)}`),
-    ...d.extra.map((e) => `+ ${firstLine(e.text)}${tags(e)}`),
-    ...d.changed.map((e) => {
+    ...missing.map((e) => `- ${firstLine(e.text)}${tags(e)}`),
+    ...extra.map((e) => `+ ${firstLine(e.text)}${tags(e)}`),
+    ...changed.map((e) => {
       const before = firstLine(e.baselineText);
       const after = firstLine(e.text);
       const detail = before === after
@@ -132,14 +136,15 @@ export function renderTerminal(r: Report): string {
       return `~ ${detail}${tags(e)}`;
     }),
   ];
-  out.push(...lines.slice(0, TERMINAL_LIMIT).map(indent));
-  if (lines.length > TERMINAL_LIMIT) out.push(`  … ${lines.length - TERMINAL_LIMIT} more; use --md or --json for the full list`);
+  out.push(...lines.map(indent));
+  const hidden = differenceCount(r) - lines.length;
+  if (hidden) out.push(`  … ${hidden} more; use --md or --json for the full list`);
   out.push("", headline(r));
   return out.join("\n");
 }
 
 function firstLine(s: string): string {
-  return s.split("\n")[0]!;
+  return s.split("\n", 1)[0]!;
 }
 
 function indent(s: string): string {

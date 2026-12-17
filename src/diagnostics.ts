@@ -96,17 +96,38 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
 
   const result: Alignment = { same: 0, missing: [], extra: [], changed: [] };
   for (const { b, t } of groups.values()) {
-    const rest = [...t];
+    if (!b.length) {
+      result.extra.push(...t);
+      continue;
+    }
+    if (!t.length) {
+      result.missing.push(...b);
+      continue;
+    }
+    if (b.length === 1 && t.length === 1) {
+      if (exactKey(b[0]!) === exactKey(t[0]!)) result.same++;
+      else result.changed.push({ baseline: b[0]!, tsrs: t[0]! });
+      continue;
+    }
+
+    // Index in reverse so pop() consumes the first exact occurrence. Keep
+    // unpaired entries in encounter order for the existing change pairing.
+    const positions = new Map<string, number[]>();
+    for (let i = t.length - 1; i >= 0; i--) {
+      const key = exactKey(t[i]!);
+      const indices = positions.get(key);
+      if (indices) indices.push(i);
+      else positions.set(key, [i]);
+    }
+    const matched = new Set<number>();
     const unmatched: Diagnostic[] = [];
     for (const d of b) {
-      const i = rest.findIndex((x) => exactKey(x) === exactKey(d));
-      if (i >= 0) {
-        rest.splice(i, 1);
-        result.same++;
-      } else {
-        unmatched.push(d);
-      }
+      const index = positions.get(exactKey(d))?.pop();
+      if (index === undefined) unmatched.push(d);
+      else matched.add(index);
     }
+    result.same += matched.size;
+    const rest = t.filter((_, i) => !matched.has(i));
     const n = Math.min(unmatched.length, rest.length);
     for (let i = 0; i < n; i++) result.changed.push({ baseline: unmatched[i]!, tsrs: rest[i]! });
     result.missing.push(...unmatched.slice(n));
