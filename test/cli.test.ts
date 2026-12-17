@@ -134,6 +134,21 @@ describe("cli", () => {
     },
   );
 
+  test("an existing but non-executable compiler is a concise tool error", () => {
+    const p = project("cannot-execute", { "a.ts": "export {};\n" });
+    const bad = join(dir, "not-executable.sh");
+    writeFileSync(bad, "#!/bin/sh\nexit 0\n", { mode: 0o644 });
+    const good = join(dir, "executable.sh");
+    writeFileSync(good, '#!/bin/sh\necho "Version 7.1.0"\n', { mode: 0o755 });
+    for (const [tsrs, baseline, flag] of [[bad, good, "--tsrs"], [good, bad, "--baseline"]]) {
+      const r = run([p, "--runs", "1", "--tsrs", tsrs!, "--baseline", baseline!]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain(`tsrs-doctor: ${flag} `);
+      expect(r.err).toContain("could not run --version");
+      expect(r.err).not.toContain("at binaryVersion");
+    }
+  });
+
   test("tool errors exit 2", () => {
     expect(run([join(dir, "nope")]).code).toBe(2);
     expect(run([project("args", { "a.ts": "export {};\n" }), "--runs", "0"]).code).toBe(2);
