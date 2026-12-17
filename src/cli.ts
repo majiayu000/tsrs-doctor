@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // tsrs-doctor: compare tsgo/tsc with tsrs on your own repository, and set up VS Code.
 
-import { parse as parseJsonc } from "jsonc-parser";
+import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -176,7 +176,11 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
 
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
-  const config = parseJsonc(readFileSync(tsconfigPath, "utf8"), [], { allowTrailingComma: true }) ?? {};
+  const errors: ParseError[] = [];
+  const contents = readFileSync(tsconfigPath, "utf8").replace(/^\uFEFF/, "");
+  const config = parseJsonc(contents, errors, { allowTrailingComma: true }) ?? {};
+  const error = errors[0];
+  if (error) throw new DoctorError(`${tsconfigPath}: invalid JSONC (${printParseErrorCode(error.error)} at offset ${error.offset})`);
   if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || config.include) return;
   const base = dirname(tsconfig);
   const refs = config.references
