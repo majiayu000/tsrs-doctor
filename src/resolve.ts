@@ -30,22 +30,48 @@ function findPackageDir(from: string, name: string): string | undefined {
 }
 
 function readVersion(pkgDir: string): string {
-  return JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")).version;
+  const manifest = join(pkgDir, "package.json");
+  let metadata: { version?: unknown } | null;
+  try {
+    metadata = JSON.parse(readFileSync(manifest, "utf8"));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new DoctorError(`${manifest}: could not read package metadata: ${reason}`);
+  }
+  const version = metadata?.version;
+  if (typeof version !== "string" || !version.trim()) {
+    throw new DoctorError(`${manifest}: expected a non-empty package version string`);
+  }
+  return version;
 }
 
 async function exeFromPackage(pkgDir: string): Promise<string> {
   const helper = join(pkgDir, "lib", "getExePath.js");
   if (!existsSync(helper)) throw new DoctorError(`${pkgDir} has no lib/getExePath.js; is this a native TypeScript 7 / tsrs package?`);
-  const mod = await import(pathToFileURL(helper).href);
+  let bin: unknown;
   try {
-    return mod.default();
-  } catch (e) {
-    throw new DoctorError(`${pkgDir}: ${(e as Error).message}`);
+    const mod = await import(pathToFileURL(helper).href);
+    bin = mod.default();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new DoctorError(`${helper}: ${reason}`);
   }
+  if (typeof bin !== "string" || !bin.trim()) {
+    throw new DoctorError(`${helper}: expected a non-empty binary path`);
+  }
+  return bin;
 }
 
-export function binaryVersion(bin: string): string {
-  const r = Bun.spawnSync([bin, "--version"], { stdout: "pipe", stderr: "pipe" });
+export function binaryVersion(bin: string, flag?: string): string {
+  const target = flag ? `${flag} ${bin}` : bin;
+  const r = (() => {
+    try {
+      return Bun.spawnSync([bin, "--version"], { stdout: "pipe", stderr: "pipe" });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new DoctorError(`${target}: could not run --version: ${reason}`);
+    }
+  })();
   if (r.exitCode !== 0) {
     throw new DoctorError(`${bin} --version failed (exit ${r.exitCode}): ${r.stderr.toString().trim()}`);
   }
@@ -61,7 +87,7 @@ function checkExplicit(bin: string, flag: string): string {
 export async function resolveTsrs(projectDir: string, explicit?: string): Promise<Compiler> {
   if (explicit) {
     const bin = checkExplicit(explicit, "--tsrs");
-    return { name: "tsrs", bin, version: binaryVersion(bin), source: "--tsrs" };
+    return { name: "tsrs", bin, version: binaryVersion(bin, "--tsrs"), source: "--tsrs" };
   }
   for (const [from, source] of [[projectDir, "project"], [SELF_DIR, "tsrs-doctor"]] as const) {
     const pkg = findPackageDir(from, "tsrs");
@@ -75,7 +101,7 @@ export async function resolveTsrs(projectDir: string, explicit?: string): Promis
 export async function resolveBaseline(projectDir: string, explicit?: string): Promise<Compiler> {
   if (explicit) {
     const bin = checkExplicit(explicit, "--baseline");
-    const version = binaryVersion(bin);
+    const version = binaryVersion(bin, "--baseline");
     // A TS 5/6 tsc works as a baseline, but tsrs ports TypeScript 7, so the caller warns about it.
     const legacy = Number(tsVersionOf(version)?.split(".")[0]) < 7;
     return { name: legacy ? "tsc" : "tsgo", bin, version, source: "--baseline", legacy };

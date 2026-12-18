@@ -68,6 +68,22 @@ describe("cli", () => {
     expect(r.out).toContain("CRASH tsrs: exit code 101");
   });
 
+  test("reports malformed project JSONC before making a solution suggestion", () => {
+    const p = project("malformed-config", { "a.ts": "export {};\n" });
+    const config = join(p, "tsconfig.json");
+    writeFileSync(config, '{ "files": [], "references": [{ "path": "./lib" }], "broken": }');
+    const r = run([p]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(config + ": invalid JSONC");
+    expect(r.err).not.toContain("only lists project references");
+    expect(r.out).toBe("");
+
+    writeFileSync(config, '\uFEFF{ // valid JSONC\n "include": ["src"], }');
+    const valid = run([p, "--runs", "1"]);
+    expect(valid.code).toBe(0);
+    expect(valid.out).toContain("identical diagnostics");
+  });
+
   test("a solution-style tsconfig is an error that lists the referenced projects", () => {
     const p = join(dir, "solution");
     project("solution/packages/a", { "a.ts": `export const x: number = "s";\n` });
@@ -134,9 +150,70 @@ describe("cli", () => {
     },
   );
 
+  test("an existing but non-executable compiler is a concise tool error", () => {
+    const p = project("cannot-execute", { "a.ts": "export {};\n" });
+    const bad = join(dir, "not-executable.sh");
+    writeFileSync(bad, "#!/bin/sh\nexit 0\n", { mode: 0o644 });
+    const good = join(dir, "executable.sh");
+    writeFileSync(good, '#!/bin/sh\necho "Version 7.1.0"\n', { mode: 0o755 });
+    for (const [tsrs, baseline, flag] of [[bad, good, "--tsrs"], [good, bad, "--baseline"]]) {
+      const r = run([p, "--runs", "1", "--tsrs", tsrs!, "--baseline", baseline!]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain(`tsrs-doctor: ${flag} `);
+      expect(r.err).toContain("could not run --version");
+      expect(r.err).not.toContain("at binaryVersion");
+    }
+  });
+
   test("tool errors exit 2", () => {
     expect(run([join(dir, "nope")]).code).toBe(2);
     expect(run([project("args", { "a.ts": "export {};\n" }), "--runs", "0"]).code).toBe(2);
     expect(run(["--bogus"]).code).toBe(2);
   });
+});
+
+test("solution guidance tolerates null and malformed reference entries", () => {
+  const root = mkdtempSync(join(tmpdir(), "tsrs-solution-refs-"));
+  try {
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+      files: [], references: [null, 42, {}, { path: "" }, { path: "./packages/valid" }],
+    }));
+    const result = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../src/cli.ts"), "."], {
+      cwd: root, stdout: "pipe", stderr: "pipe",
+    });
+    const stderr = result.stderr.toString();
+    expect(result.exitCode).toBe(2);
+    expect(stderr).toContain("only lists project references");
+    expect(stderr).toContain("tsrs-doctor -p " + join("packages", "valid"));
+    expect(stderr.match(/tsrs-doctor -p /g)).toHaveLength(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("solution configs with explicit empty includes cannot report identical diagnostics", () => {
+  const root = mkdtempSync(join(tmpdir(), "tsrs-solution-include-"));
+  try {
+    mkdirSync(join(root, "package"));
+    writeFileSync(join(root, "package", "tsconfig.json"), JSON.stringify({ files: ["source.ts"] }));
+    writeFileSync(join(root, "package", "source.ts"), "export {};\n");
+    writeFileSync(join(root, "source.ts"), "export {};\n");
+    const configPath = join(root, "tsconfig.json");
+    const runConfig = (include: string[]) => {
+      writeFileSync(configPath, JSON.stringify({ files: [], include, references: [{ path: "./package" }] }));
+      return run([root, "--runs", "1"]);
+    };
+
+    const actual = runConfig(["source.ts"]);
+    expect(actual.code).toBe(0);
+    expect(actual.out).toContain("identical diagnostics");
+
+    const solution = runConfig([]);
+    expect(solution.err).toContain("only lists project references");
+    expect(solution.err).toContain("-p package");
+    expect(solution.code).toBe(2);
+    expect(solution.out).toBe("");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

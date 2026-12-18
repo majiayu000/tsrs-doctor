@@ -36,7 +36,8 @@ export function crashReason(r: RunResult): string | undefined {
   if (r.timedOut) return "timed out";
   if (r.signal) return `killed by ${r.signal}`;
   if (r.exitCode !== 0 && r.exitCode !== 1 && r.exitCode !== 2) return `exit code ${r.exitCode}`;
-  if (/\bpanic(ked)?\b/i.test(r.stderr)) return "panic in stderr";
+  // Recognize native crash headers, not the word panic in a diagnostic path.
+  if (/^(?:panic:|thread [^\r\n]+ panicked at\b)/m.test(r.stderr)) return "panic in stderr";
   return undefined;
 }
 
@@ -47,6 +48,34 @@ export interface Stats {
 }
 
 export function stats(values: number[]): Stats {
+  // The CLI defaults to three runs. Compare small samples directly without
+  // allocating a sorted copy; strict comparisons preserve equal-value order.
+  const n = values.length;
+  if (n >= 1 && n <= 3) {
+    let a = values[0]!;
+    let b = values[1]!;
+    let c = values[2]!;
+    if (Number.isFinite(a) && (n === 1 || Number.isFinite(b)) && (n < 3 || Number.isFinite(c))) {
+      if (n === 1) return { median: a, min: a, max: a };
+      if (a > b) {
+        const first = a;
+        a = b;
+        b = first;
+      }
+      if (n === 2) return { median: (a + b) / 2, min: a, max: b };
+      if (b > c) {
+        const middle = b;
+        b = c;
+        c = middle;
+      }
+      if (a > b) {
+        const first = a;
+        a = b;
+        b = first;
+      }
+      return { median: b, min: a, max: c };
+    }
+  }
   const s = [...values].sort((a, b) => a - b);
   const mid = s.length >> 1;
   const median = s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
