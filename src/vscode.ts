@@ -32,8 +32,12 @@ interface Backup {
 
 const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } };
 
-function readSettings(path: string): { text: string; value: Record<string, unknown> } {
-  const text = readFileSync(path, "utf8");
+function readSettings(path: string): { text: string; bom: string; value: Record<string, unknown> } {
+  const contents = readFileSync(path, "utf8");
+  // jsonc-parser treats a UTF-8 BOM as unexpected input. Keep it outside the
+  // edited JSONC so setup, the exact backup, and undo preserve it.
+  const bom = contents.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = contents.slice(bom.length);
   const errors: ParseError[] = [];
   const value = parse(text, errors, { allowTrailingComma: true });
   if (errors.length || typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -41,7 +45,7 @@ function readSettings(path: string): { text: string; value: Record<string, unkno
   }
   const duplicate = duplicateSetting(text, Object.keys(SETTINGS_TO_WRITE));
   if (duplicate) throw new DoctorError(`${path} has duplicate "${duplicate}" settings; keep only one before continuing.`);
-  return { text, value };
+  return { text, bom, value };
 }
 
 function setKeys(text: string, entries: Record<string, unknown>): string {
@@ -56,7 +60,7 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   }
   const settingsPath = join(root, SETTINGS);
   const settingsExisted = existsSync(settingsPath);
-  const { text, value } = settingsExisted ? readSettings(settingsPath) : { text: "{}\n", value: {} };
+  const { text, bom, value } = settingsExisted ? readSettings(settingsPath) : { text: "{}\n", bom: "", value: {} };
 
   const executable = join("node_modules", ".bin", "tsrs");
   const binary = join(root, executable);
@@ -76,7 +80,7 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
     const previous: Record<string, unknown> = {};
     for (const key of Object.keys(SETTINGS_TO_WRITE)) if (key in value) previous[key] = value[key];
     const backup: Backup = { settingsExisted, previous };
-    if (settingsExisted) writeFileSync(join(root, SETTINGS_COPY), text);
+    if (settingsExisted) writeFileSync(join(root, SETTINGS_COPY), bom + text);
     writeFileSync(backupPath, JSON.stringify(backup, null, 2) + "\n");
     // The backup is per-machine state; the shim and settings are what a team commits.
     writeFileSync(join(root, TSDK_DIR, ".gitignore"), "backup.json\nsettings.json.bak\n");
@@ -85,7 +89,7 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const shimPath = join(root, TSDK_DIR, "tsgo");
   writeFileSync(shimPath, SHIM);
   chmodSync(shimPath, 0o755);
-  writeFileSync(settingsPath, setKeys(text, SETTINGS_TO_WRITE));
+  writeFileSync(settingsPath, bom + setKeys(text, SETTINGS_TO_WRITE));
 
   log(`Wrote ${TSDK_DIR}/tsgo and ${SETTINGS} (${Object.keys(SETTINGS_TO_WRITE).join(", ")}).`);
   log(`Checked: ${executable} --version -> ${version}`);
@@ -119,7 +123,8 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
   const settingsPath = join(root, SETTINGS);
 
   if (existsSync(settingsPath)) {
-    let { text } = readSettings(settingsPath);
+    const { text: original, bom } = readSettings(settingsPath);
+    let text = original;
     const originalComments = backup.settingsExisted ? [] : commentsIn(text);
     // Restore only our keys, so edits made after setup survive.
     for (const key of Object.keys(SETTINGS_TO_WRITE)) {
@@ -140,7 +145,7 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
           text = "{\n  " + originalComments.join("\n  ") + "\n}\n";
         }
       }
-      writeFileSync(settingsPath, text);
+      writeFileSync(settingsPath, bom + text);
       log(`Restored ${Object.keys(SETTINGS_TO_WRITE).join(", ")} in ${SETTINGS}.`);
     }
   }
