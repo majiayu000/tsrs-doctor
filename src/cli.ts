@@ -182,7 +182,13 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
-  const contents = readFileSync(tsconfigPath, "utf8").replace(/^\uFEFF/, "");
+  let contents: string;
+  try {
+    contents = readFileSync(tsconfigPath, "utf8").replace(/^\uFEFF/, "");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new DoctorError(`cannot read tsconfig file: ${tsconfigPath}${code ? ` (${code})` : ""}`);
+  }
   const config = parseJsonc(contents, errors, { allowTrailingComma: true });
   const error = errors[0];
   if (error) throw new DoctorError(`${tsconfigPath}: invalid JSONC (${printParseErrorCode(error.error)} at offset ${error.offset})`);
