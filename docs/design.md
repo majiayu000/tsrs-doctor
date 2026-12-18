@@ -108,7 +108,7 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 安全措施：
 
 - **先备份**：第一次写之前，把原 settings.json 原样存到 `.vscode/tsrs-tsdk/settings.json.bak`；同时在 `.vscode/tsrs-tsdk/backup.json` 记下两个键的原值（或"原来不存在"）以及 settings.json 原来是否存在。备份已存在时不覆盖，保证重复执行也能回到最初状态。两个备份文件是本机状态，同目录的 `.gitignore` 把它们排除，团队只提交 `tsgo` 和 settings。
-- **写完自检**：运行 `tsgo --version`，确认输出里有 tsrs，失败就报错（通常是项目没装 tsrs）。
+- **写入前自检**：运行工作区的 `node_modules/.bin/tsrs --version`。找不到可执行文件、命令失败或输出不是 tsrs 时，不修改工作区设置。
 - **回滚**（`--undo`）：只把这两个键恢复成原值（原来没有就删除），不动用户之后改过的其他内容（包括注释）；settings.json 原来不存在、恢复后又只剩 `{}` 时直接删除；最后删除 `.vscode/tsrs-tsdk/`。`settings.json.bak` 只在启用期间留作手工恢复的兜底。
 - settings.json 不是合法的 JSONC 对象时拒绝写入，原文件不动。
 - 项目里没有 `node_modules/tsrs` 时拒绝写入，提示先 `bun add -d tsrs`；Windows 上直接报不支持。

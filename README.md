@@ -135,7 +135,7 @@ This writes two things:
 - `.vscode/tsrs-tsdk/tsgo`: a three-line `sh` script that runs `node_modules/.bin/tsrs`. It contains no absolute paths, so you can commit it and every teammate gets the tsrs from the lockfile.
 - Two keys merged into `.vscode/settings.json`, keeping your comments and other settings: `"js/ts.tsdk.path": ".vscode/tsrs-tsdk"` and `"js/ts.experimental.useTsgo": true`.
 
-Before it writes anything, it backs up the original settings into `.vscode/tsrs-tsdk/` (git-ignored). Afterwards it checks that the shim really starts tsrs. `bun /absolute/path/to/tsrs-doctor/bin/tsrs-doctor.js vscode . --undo` puts back the previous values of those two keys, leaves any other edits you made, and removes the directory.
+It checks that the workspace tsrs binary runs before making any changes, then backs up the original settings into `.vscode/tsrs-tsdk/` (git-ignored). `bun /absolute/path/to/tsrs-doctor/bin/tsrs-doctor.js vscode . --undo` puts back the previous values of those two keys, leaves any other edits you made, and removes the directory.
 
 In VS Code: install `TypeScriptTeam.native-preview`, trust the workspace, accept the prompt to use the workspace version, then run "TypeScript 7: Restart Server".
 
