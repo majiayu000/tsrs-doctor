@@ -178,9 +178,12 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
   const contents = readFileSync(tsconfigPath, "utf8").replace(/^\uFEFF/, "");
-  const config = parseJsonc(contents, errors, { allowTrailingComma: true }) ?? {};
+  const config = parseJsonc(contents, errors, { allowTrailingComma: true });
   const error = errors[0];
   if (error) throw new DoctorError(`${tsconfigPath}: invalid JSONC (${printParseErrorCode(error.error)} at offset ${error.offset})`);
+  if (config === null || typeof config !== "object" || Array.isArray(config)) {
+    throw new DoctorError(`${tsconfigPath}: expected a JSON object at the top level`);
+  }
   if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || config.include) return;
   const base = dirname(tsconfig);
   const refs = config.references
