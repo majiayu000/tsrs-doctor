@@ -13,30 +13,32 @@ export interface Diagnostic {
   text: string;
 }
 
-const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+): (.*)$/;
-const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+): (.*)$/;
+const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
+const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
+  const normalizePath = pathNormalizer();
   const out: Diagnostic[] = [];
   const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (line === "") continue;
+    // A relative file name can start with whitespace. Match full headers before continuations.
+    let m = FILE_RE.exec(line);
+    if (m) {
+      let file = normalizePath(m[1]!);
+      if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
+      out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6] ?? "" });
+      continue;
+    }
     const last = out[out.length - 1];
     if (/^\s/.test(line) && last && last.kind !== "other") {
       last.text += "\n" + line.trim();
       continue;
     }
-    let m = FILE_RE.exec(line);
-    if (m) {
-      let file = normalizePath(m[1]!);
-      if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
-      out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6]! });
-      continue;
-    }
     m = GLOBAL_RE.exec(line);
     if (m) {
-      out.push({ kind: "global", file: "", line: 0, col: 0, category: m[1]!, code: +m[2]!, text: m[3]! });
+      out.push({ kind: "global", file: "", line: 0, col: 0, category: m[1]!, code: +m[2]!, text: m[3] ?? "" });
       continue;
     }
     // Unrecognized output is kept and compared verbatim so nothing is dropped silently.
@@ -45,8 +47,22 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   return out;
 }
 
+// Compilers commonly print many consecutive diagnostics for one file.
+// Keep just the last raw spelling, scoped to this invocation.
+function pathNormalizer() {
+  let previous: string | undefined;
+  let normalized: string;
+  return (path: string) => {
+    if (path !== previous) {
+      normalized = normalizeLexicalPath(path);
+      previous = path;
+    }
+    return normalized;
+  };
+}
+
 /** Normalize lexical paths only; source files need not exist on the reporting host. */
-function normalizePath(p: string): string {
+function normalizeLexicalPath(p: string): string {
   const slash = p.replace(/\\/g, "/");
   if (/^(?:[A-Za-z]:\/|\/\/[^/])/.test(slash)) {
     return win32.normalize(slash).replace(/\\/g, "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
@@ -79,7 +95,7 @@ export interface Alignment {
   missing: Diagnostic[];
   /** In tsrs only. */
   extra: Diagnostic[];
-  /** Same file, line and code, different column or text. */
+  /** Same file, line and code, different column, category or text. */
   changed: Changed[];
 }
 
@@ -96,17 +112,38 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
 
   const result: Alignment = { same: 0, missing: [], extra: [], changed: [] };
   for (const { b, t } of groups.values()) {
-    const rest = [...t];
+    if (!b.length) {
+      result.extra.push(...t);
+      continue;
+    }
+    if (!t.length) {
+      result.missing.push(...b);
+      continue;
+    }
+    if (b.length === 1 && t.length === 1) {
+      if (exactKey(b[0]!) === exactKey(t[0]!)) result.same++;
+      else result.changed.push({ baseline: b[0]!, tsrs: t[0]! });
+      continue;
+    }
+
+    // Index in reverse so pop() consumes the first exact occurrence. Keep
+    // unpaired entries in encounter order for the existing change pairing.
+    const positions = new Map<string, number[]>();
+    for (let i = t.length - 1; i >= 0; i--) {
+      const key = exactKey(t[i]!);
+      const indices = positions.get(key);
+      if (indices) indices.push(i);
+      else positions.set(key, [i]);
+    }
+    const matched = new Set<number>();
     const unmatched: Diagnostic[] = [];
     for (const d of b) {
-      const i = rest.findIndex((x) => exactKey(x) === exactKey(d));
-      if (i >= 0) {
-        rest.splice(i, 1);
-        result.same++;
-      } else {
-        unmatched.push(d);
-      }
+      const index = positions.get(exactKey(d))?.pop();
+      if (index === undefined) unmatched.push(d);
+      else matched.add(index);
     }
+    result.same += matched.size;
+    const rest = t.filter((_, i) => !matched.has(i));
     const n = Math.min(unmatched.length, rest.length);
     for (let i = 0; i < n; i++) result.changed.push({ baseline: unmatched[i]!, tsrs: rest[i]! });
     result.missing.push(...unmatched.slice(n));
@@ -128,11 +165,29 @@ export function hasDifferences(a: Alignment): boolean {
 export function unstableKeys(runs: Diagnostic[][]): Set<string> {
   const unstable = new Set<string>();
   if (runs.length < 2) return unstable;
-  const counts = runs.map((r) => countBy(r, exactKey));
-  const all = new Set(counts.flatMap((c) => [...c.keys()]));
-  for (const k of all) {
-    const first = counts[0]!.get(k) ?? 0;
-    if (counts.some((c) => (c.get(k) ?? 0) !== first)) unstable.add(k);
+  // Each identity needs only the initial multiplicity and its most recent run.
+  // A null entry records a known change without disturbing first-seen order.
+  const counts = new Map<string, { first: number; run: number; count: number } | null>();
+  for (const [run, diagnostics] of runs.entries()) {
+    for (const d of diagnostics) {
+      const key = exactKey(d);
+      const seen = counts.get(key);
+      if (seen === null) continue;
+      if (!seen) {
+        counts.set(key, run === 0 ? { first: 1, run, count: 1 } : null);
+      } else if (seen.run === run) {
+        seen.count++;
+        if (run === 0) seen.first++;
+      } else if (seen.run + 1 !== run || seen.count !== seen.first) {
+        counts.set(key, null);
+      } else {
+        seen.run = run;
+        seen.count = 1;
+      }
+    }
+  }
+  for (const [key, seen] of counts) {
+    if (!seen || seen.run !== runs.length - 1 || seen.count !== seen.first) unstable.add(key);
   }
   return unstable;
 }
@@ -155,10 +210,4 @@ export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) =>
     if (side === "extra") return !tsrsLeft.has(exactKey(d));
     return !groupsLeft.has(diagKey(d));
   };
-}
-
-function countBy<T>(items: T[], key: (t: T) => string): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const it of items) m.set(key(it), (m.get(key(it)) ?? 0) + 1);
-  return m;
 }

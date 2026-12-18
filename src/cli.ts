@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // tsrs-doctor: compare tsgo/tsc with tsrs on your own repository, and set up VS Code.
 
-import { parse as parseJsonc } from "jsonc-parser";
+import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -48,6 +48,9 @@ function log(s: string) {
 }
 
 async function compare(dir: string, values: Record<string, string | boolean | undefined>, passthrough: string[]) {
+  for (const option of ["project", "baseline", "tsrs", "json", "md"]) {
+    if (values[option] === "") throw new DoctorError(`--${option} requires a non-empty path`);
+  }
   const projectDir = resolve(dir);
   const project = (values.project as string | undefined) ?? "tsconfig.json";
   const projectPath = resolve(projectDir, project);
@@ -171,7 +174,7 @@ function tail(s: string, lines = 20): string {
 function positiveInt(v: string | undefined, def: number, flag: string): number {
   if (v === undefined) return def;
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1) throw new DoctorError(`${flag} must be a positive integer, got "${v}"`);
+  if (!Number.isSafeInteger(n) || n < 1) throw new DoctorError(`${flag} must be a positive safe integer, got "${v}"`);
   return n;
 }
 
@@ -182,20 +185,27 @@ function shellArg(value: string): string {
 
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
-  const config = parseJsonc(readFileSync(tsconfigPath, "utf8"), [], { allowTrailingComma: true }) ?? {};
-  if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || config.include) return;
+  const errors: ParseError[] = [];
+  const contents = readFileSync(tsconfigPath, "utf8").replace(/^\uFEFF/, "");
+  const config = parseJsonc(contents, errors, { allowTrailingComma: true });
+  const error = errors[0];
+  if (error) throw new DoctorError(`${tsconfigPath}: invalid JSONC (${printParseErrorCode(error.error)} at offset ${error.offset})`);
+  if (config === null || typeof config !== "object" || Array.isArray(config)) {
+    throw new DoctorError(`${tsconfigPath}: expected a JSON object at the top level`);
+  }
+  const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
+  if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || hasIncludes) return;
   const base = dirname(tsconfig);
   const refs = config.references
-    .map((r: { path?: string }) => r.path)
-    .filter((p: unknown): p is string => typeof p === "string")
+    .map((r: { path?: unknown } | null) => r?.path)
+    .filter((p: unknown): p is string => typeof p === "string" && p.trim() !== "")
     .map((p: string) => {
       const ref = isAbsolute(p) ? p : join(base, p);
       const option = ref.startsWith("-") ? "--project=" : "-p ";
       return `  tsrs-doctor ${dir === "." ? "" : shellArg(dir) + " "}${option}${shellArg(ref)}`;
     });
-  throw new DoctorError(
-    `${tsconfig} only lists project references, so it type-checks no files. Run one of:\n${refs.join("\n")}`,
-  );
+  const hint = refs.length ? `Run one of:\n${refs.join("\n")}` : "Pass a project that contains source files with -p.";
+  throw new DoctorError(`${tsconfig} only lists project references, so it type-checks no files. ${hint}`);
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -227,6 +237,9 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (positionals[0] === "vscode") {
+    if (positionals.length > 2 || passthrough.length || Object.keys(values).some((key) => key !== "undo")) {
+      throw new DoctorError("Usage: tsrs-doctor vscode [dir] [--undo]");
+    }
     const root = resolve(positionals[1] ?? ".");
     if (values.undo) undoVscode(root);
     else setupVscode(root);

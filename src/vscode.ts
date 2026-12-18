@@ -1,9 +1,10 @@
 // Point VS Code's TypeScript 7 extension at the project's own tsrs (oxc-project/tsrs#661), reversibly.
 
-import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
+import { applyEdits, createScanner, modify, parse, SyntaxKind, type ParseError } from "jsonc-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
+import { duplicateSetting } from "./settings.ts";
 
 export const TSDK_DIR = ".vscode/tsrs-tsdk";
 const SETTINGS = ".vscode/settings.json";
@@ -38,6 +39,8 @@ function readSettings(path: string): { text: string; value: Record<string, unkno
   if (errors.length || typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new DoctorError(`${path} is not a valid JSON object; fix it before running tsrs-doctor vscode.`);
   }
+  const duplicate = duplicateSetting(text, Object.keys(SETTINGS_TO_WRITE));
+  if (duplicate) throw new DoctorError(`${path} has duplicate "${duplicate}" settings; keep only one before continuing.`);
   return { text, value };
 }
 
@@ -54,6 +57,16 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const settingsPath = join(root, SETTINGS);
   const settingsExisted = existsSync(settingsPath);
   const { text, value } = settingsExisted ? readSettings(settingsPath) : { text: "{}\n", value: {} };
+
+  const executable = join("node_modules", ".bin", "tsrs");
+  const binary = join(root, executable);
+  if (!existsSync(binary)) {
+    throw new DoctorError(`No ${executable} in ${root}; reinstall the project's tsrs package.`);
+  }
+  const version = binaryVersion(binary);
+  if (!version.includes("tsrs")) {
+    throw new DoctorError(`${binary} --version printed "${version}", which is not tsrs.`);
+  }
 
   mkdirSync(join(root, TSDK_DIR), { recursive: true });
   const backupPath = join(root, BACKUP);
@@ -74,12 +87,8 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   chmodSync(shimPath, 0o755);
   writeFileSync(settingsPath, setKeys(text, SETTINGS_TO_WRITE));
 
-  const version = binaryVersion(shimPath);
-  if (!version.includes("tsrs")) {
-    throw new DoctorError(`${shimPath} --version printed "${version}", which is not tsrs.`);
-  }
   log(`Wrote ${TSDK_DIR}/tsgo and ${SETTINGS} (${Object.keys(SETTINGS_TO_WRITE).join(", ")}).`);
-  log(`Checked: ${TSDK_DIR}/tsgo --version -> ${version}`);
+  log(`Checked: ${executable} --version -> ${version}`);
   log(
     [
       "Next in VS Code:",
@@ -91,6 +100,18 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   );
 }
 
+function commentsIn(text: string): string[] {
+  const scanner = createScanner(text);
+  const comments: string[] = [];
+  for (let token = scanner.scan(); token !== SyntaxKind.EOF; token = scanner.scan()) {
+    if (token === SyntaxKind.LineCommentTrivia || token === SyntaxKind.BlockCommentTrivia) {
+      const offset = scanner.getTokenOffset();
+      comments.push(text.slice(offset, offset + scanner.getTokenLength()));
+    }
+  }
+  return comments;
+}
+
 export function undoVscode(root: string, log: (s: string) => void = console.log): void {
   const backupPath = join(root, BACKUP);
   if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
@@ -99,15 +120,26 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
 
   if (existsSync(settingsPath)) {
     let { text } = readSettings(settingsPath);
+    const originalComments = backup.settingsExisted ? [] : commentsIn(text);
     // Restore only our keys, so edits made after setup survive.
     for (const key of Object.keys(SETTINGS_TO_WRITE)) {
       text = applyEdits(text, modify(text, [key], key in backup.previous ? backup.previous[key] : undefined, FORMAT));
     }
     const remaining = parse(text, [], { allowTrailingComma: true }) ?? {};
-    if (!backup.settingsExisted && Object.keys(remaining).length === 0) {
+    const toolCreatedAndEmpty = !backup.settingsExisted && Object.keys(remaining).length === 0;
+    if (toolCreatedAndEmpty && originalComments.length === 0) {
       rmSync(settingsPath);
       log(`Removed ${SETTINGS} (it did not exist before setup).`);
     } else {
+      if (toolCreatedAndEmpty) {
+        // Removing an adjacent property can consume its comment trivia. With
+        // no settings left, keep the user's comments in their original order.
+        const remainingComments = commentsIn(text);
+        if (originalComments.length !== remainingComments.length ||
+            originalComments.some((comment, i) => comment !== remainingComments[i])) {
+          text = "{\n  " + originalComments.join("\n  ") + "\n}\n";
+        }
+      }
       writeFileSync(settingsPath, text);
       log(`Restored ${Object.keys(SETTINGS_TO_WRITE).join(", ")} in ${SETTINGS}.`);
     }

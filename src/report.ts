@@ -14,7 +14,7 @@ export interface DiffEntry {
   text: string;
   /** The baseline did not report this identically on every run. */
   unstableInBaseline: boolean;
-  /** Gone when tsrs runs with --checkerAssignment go --noLazyMembers; null if that run was skipped. */
+  /** Gone when tsrs runs with --checkerAssignment go --noLazyMembers; null if that run was skipped or failed. */
   goneInGoMode: boolean | null;
 }
 
@@ -52,11 +52,17 @@ export function differenceCount(r: Report): number {
   return d.missing.length + d.extra.length + d.changed.length;
 }
 
-const fmtSec = (ms: number) => (ms / 1000).toFixed(2) + "s";
-const fmtMiB = (b: number) => (b / 1024 / 1024).toFixed(0) + " MiB";
 const fmtX = (x: number) => x.toFixed(1) + "×";
 
-function range(s: Stats, f: (n: number) => string): string {
+function range(s: Stats, divisor: number, unit: string, digits: number): string {
+  const f = (n: number) => (n / divisor).toFixed(digits) + unit;
+  // Add precision only if rounding erases a positive sample or collapses the
+  // range. Nine decimals resolve nanoseconds in seconds and bytes in MiB.
+  const values = [s.min, s.median, s.max];
+  while (digits < 9 && (
+    (s.min !== s.max && f(s.min) === f(s.max)) ||
+    values.some((n) => n > 0 && f(n) === f(0))
+  )) digits++;
   return s.min === s.max ? f(s.median) : `${f(s.median)} (${f(s.min)}–${f(s.max)})`;
 }
 
@@ -64,9 +70,9 @@ function perfRows(r: Report): string[][] {
   const p = r.perf!;
   const row = (label: string, m: Measure) => [
     label,
-    range(m.wallMs, fmtSec),
-    range(m.cpuMs, fmtSec),
-    range(m.maxRssBytes, fmtMiB),
+    range(m.wallMs, 1000, "s", 2),
+    range(m.cpuMs, 1000, "s", 2),
+    range(m.maxRssBytes, 1024 * 1024, " MiB", 0),
   ];
   return [
     ["", "wall", "cpu (user+sys)", "peak RSS"],
@@ -87,6 +93,7 @@ function tags(e: DiffEntry): string {
   const t: string[] = [];
   if (e.unstableInBaseline) t.push("baseline unstable");
   if (e.goneInGoMode) t.push("gone in Go mode");
+  if (e.goneInGoMode === null) t.push("Go mode unverified");
   return t.length ? ` [${t.join(", ")}]` : "";
 }
 
@@ -111,21 +118,33 @@ export function renderTerminal(r: Report): string {
   out.push(
     "",
     `diagnostics: ${r.baseline.name} ${d.baselineCount}, tsrs ${d.tsrsCount}; ` +
-      `same ${d.same}, missing in tsrs ${d.missing.length}, extra in tsrs ${d.extra.length}, text differs ${d.changed.length}`,
+      `same ${d.same}, missing in tsrs ${d.missing.length}, extra in tsrs ${d.extra.length}, changed ${d.changed.length}`,
   );
+  // Only the terminal preview is capped; the other formats retain every entry.
+  const missing = d.missing.slice(0, TERMINAL_LIMIT);
+  const extra = d.extra.slice(0, TERMINAL_LIMIT - missing.length);
+  const changed = d.changed.slice(0, TERMINAL_LIMIT - missing.length - extra.length);
   const lines: string[] = [
-    ...d.missing.map((e) => `- ${firstLine(e.text)}${tags(e)}`),
-    ...d.extra.map((e) => `+ ${firstLine(e.text)}${tags(e)}`),
-    ...d.changed.map((e) => `~ ${firstLine(e.text)}${tags(e)}`),
+    ...missing.map((e) => `- ${firstLine(e.text)}${tags(e)}`),
+    ...extra.map((e) => `+ ${firstLine(e.text)}${tags(e)}`),
+    ...changed.map((e) => {
+      const before = firstLine(e.baselineText);
+      const after = firstLine(e.text);
+      const detail = before === after
+        ? `${after} (continuation differs)`
+        : `${r.baseline.name}: ${before} → tsrs: ${after}`;
+      return `~ ${detail}${tags(e)}`;
+    }),
   ];
-  out.push(...lines.slice(0, TERMINAL_LIMIT).map(indent));
-  if (lines.length > TERMINAL_LIMIT) out.push(`  … ${lines.length - TERMINAL_LIMIT} more; use --md or --json for the full list`);
+  out.push(...lines.map(indent));
+  const hidden = differenceCount(r) - lines.length;
+  if (hidden) out.push(`  … ${hidden} more; use --md or --json for the full list`);
   out.push("", headline(r));
   return out.join("\n");
 }
 
 function firstLine(s: string): string {
-  return s.split("\n")[0]!;
+  return s.split("\n", 1)[0]!;
 }
 
 function indent(s: string): string {
@@ -145,7 +164,13 @@ function mdTable(rows: string[][]): string {
 function fence(s: string): string {
   // A multi-line diagnostic can itself include a Markdown fence.
   let width = 3;
-  for (const match of s.matchAll(/`+/g)) width = Math.max(width, match[0].length + 1);
+  // One or two inline backticks can't affect a fence of at least three.
+  for (let start = s.indexOf("```"); start !== -1;) {
+    let end = start + 3;
+    while (s.charCodeAt(end) === 96) end++;
+    width = Math.max(width, end - start + 1);
+    start = s.indexOf("```", end);
+  }
   const marker = "`".repeat(width);
   return marker + "\n" + s + "\n" + marker;
 }
@@ -197,7 +222,7 @@ export function renderMarkdown(r: Report): string {
       ["identical", String(d.same)],
       ["missing in tsrs", String(d.missing.length)],
       ["extra in tsrs", String(d.extra.length)],
-      ["same file, line and code, different text", String(d.changed.length)],
+      ["same file, line and code, different column, category or text", String(d.changed.length)],
     ]),
     "",
     "Diagnostics are matched by file, line and error code, so output order does not matter.",
@@ -215,7 +240,7 @@ export function renderMarkdown(r: Report): string {
   section("Missing in tsrs", d.missing);
   section("Extra in tsrs", d.extra);
   if (d.changed.length) {
-    out.push("", "### Different text");
+    out.push("", "### Changed diagnostics");
     for (const e of d.changed) {
       out.push("", `${tags(e).trim() || "persistent"}`, "", `${r.baseline.name}:`, fence(e.baselineText), "tsrs:", fence(e.text));
     }
