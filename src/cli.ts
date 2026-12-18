@@ -184,7 +184,8 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   if (config === null || typeof config !== "object" || Array.isArray(config)) {
     throw new DoctorError(`${tsconfigPath}: expected a JSON object at the top level`);
   }
-  if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || config.include) return;
+  const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
+  if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || hasIncludes) return;
   const base = dirname(tsconfig);
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
