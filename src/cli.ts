@@ -171,6 +171,11 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
   if (v === undefined) return def;
   const n = Number(v);
   if (!Number.isSafeInteger(n) || n < 1) throw new DoctorError(`${flag} must be a positive safe integer, got "${v}"`);
+  // Bun's subprocess timer can wrap at the signed 32-bit millisecond boundary.
+  const maxTimeoutSeconds = Math.floor(0x7fff_ffff / 1000);
+  if (flag === "--timeout" && n > maxTimeoutSeconds) {
+    throw new DoctorError(`--timeout must be at most ${maxTimeoutSeconds} seconds`);
+  }
   return n;
 }
 
