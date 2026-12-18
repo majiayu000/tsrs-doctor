@@ -32,3 +32,24 @@ test("narrow nonzero ranges retain distinct endpoints without expanding ordinary
     expect(text).toContain("0.79s (0.73s–0.88s)");
   }
 });
+
+test("comparison labels point in the measured direction without changing raw ratios", () => {
+  const report = fixture();
+  report.perf!.speedup = 0.5;
+  report.perf!.memoryRatio = 0.25;
+  const before = JSON.stringify(report);
+  for (const text of [renderTerminal(report), renderMarkdown(report)]) {
+    expect(text).toContain("2.0× slower");
+    expect(text).toContain("4.0× more memory");
+    expect(text).not.toContain("faster");
+    expect(text).not.toContain("less memory");
+  }
+  expect(renderMarkdown(report)).toContain("2.0%C3%97%20slower%2C%204.0%C3%97%20more%20memory");
+  expect(JSON.stringify(report)).toBe(before);
+
+  report.perf!.speedup = report.perf!.memoryRatio = 1;
+  for (const text of [renderTerminal(report), renderMarkdown(report)]) {
+    expect(text).toContain("same speed");
+    expect(text).toContain("same memory");
+  }
+});

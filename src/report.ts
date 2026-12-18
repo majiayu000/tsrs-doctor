@@ -52,7 +52,19 @@ export function differenceCount(r: Report): number {
   return d.missing.length + d.extra.length + d.changed.length;
 }
 
-const fmtX = (x: number) => x.toFixed(1) + "×";
+function direction(ratio: number, better: string, worse: string, equal: string): string {
+  const multiple = ratio < 1 ? 1 / ratio : ratio;
+  if (!(ratio > 0) || !Number.isFinite(multiple)) return "not comparable";
+  if (ratio === 1) return equal;
+  return multiple.toFixed(1) + "× " + (ratio < 1 ? worse : better);
+}
+
+function comparisons(p: NonNullable<Report["perf"]>): [wall: string, memory: string] {
+  return [
+    direction(p.speedup, "faster", "slower", "same speed"),
+    direction(p.memoryRatio, "less memory", "more memory", "same memory"),
+  ];
+}
 
 function range(s: Stats, divisor: number, unit: string, digits: number): string {
   const f = (n: number) => (n / divisor).toFixed(digits) + unit;
@@ -74,11 +86,12 @@ function perfRows(r: Report): string[][] {
     range(m.cpuMs, 1000, "s", 2),
     range(m.maxRssBytes, 1024 * 1024, " MiB", 0),
   ];
+  const [wall, memory] = comparisons(p);
   return [
     ["", "wall", "cpu (user+sys)", "peak RSS"],
     row(r.baseline.name, p.baseline),
     row("tsrs", p.tsrs),
-    ["tsrs vs " + r.baseline.name, fmtX(p.speedup) + " faster", "", fmtX(p.memoryRatio) + " less memory"],
+    ["tsrs vs " + r.baseline.name, wall, "", memory],
   ];
 }
 
@@ -86,7 +99,8 @@ export function headline(r: Report): string {
   const n = differenceCount(r);
   const parity = n === 0 ? "identical diagnostics" : `${n} diagnostic difference${n === 1 ? "" : "s"}`;
   if (!r.perf) return `tsrs: ${parity}`;
-  return `tsrs is ${fmtX(r.perf.speedup)} faster and uses ${fmtX(r.perf.memoryRatio)} less memory than ${r.baseline.name} on this repo, ${parity}`;
+  const [wall, memory] = comparisons(r.perf);
+  return `tsrs vs ${r.baseline.name} on this repo: ${wall}, ${memory}; ${parity}`;
 }
 
 function tags(e: DiffEntry): string {
@@ -177,7 +191,7 @@ function fence(s: string): string {
 export function badge(r: Report): string | undefined {
   if (!r.perf) return undefined;
   const esc = (s: string) => encodeURIComponent(s).replace(/-/g, "--");
-  const message = `${fmtX(r.perf.speedup)} faster, ${fmtX(r.perf.memoryRatio)} less memory`;
+  const message = comparisons(r.perf).join(", ");
   return `[![tsrs vs ${r.baseline.name}](https://img.shields.io/badge/tsrs-${esc(message)}-00a3a3)](https://github.com/majiayu000/tsrs-doctor)`;
 }
 
