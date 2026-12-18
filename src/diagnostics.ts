@@ -23,16 +23,17 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trimEnd();
     if (line === "") continue;
-    const last = out[out.length - 1];
-    if (/^\s/.test(line) && last && last.kind !== "other") {
-      last.text += "\n" + line.trim();
-      continue;
-    }
+    // A relative file name can start with whitespace. Match full headers before continuations.
     let m = FILE_RE.exec(line);
     if (m) {
       let file = normalizePath(m[1]!);
       if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
       out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6] ?? "" });
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (/^\s/.test(line) && last && last.kind !== "other") {
+      last.text += "\n" + line.trim();
       continue;
     }
     m = GLOBAL_RE.exec(line);
