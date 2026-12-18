@@ -96,7 +96,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   let goModeArgs: string[] | null = null;
   let gone: ((d: Diagnostic, side: Side) => boolean) | null = null;
-  if (hasDifferences(align) && !crashes.some((c) => c.compiler === "tsrs")) {
+  if (hasDifferences(align) && crashes.length === 0) {
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
     const goRun = await runOnce(tsrs.bin, [...args, ...goModeArgs], projectDir, timeout);
