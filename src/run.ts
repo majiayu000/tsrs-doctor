@@ -37,7 +37,8 @@ export function crashReason(r: RunResult): string | undefined {
   if (r.signal) return `killed by ${r.signal}`;
   if (r.exitCode !== 0 && r.exitCode !== 1 && r.exitCode !== 2) return `exit code ${r.exitCode}`;
   // Recognize native crash headers, not the word panic in a diagnostic path.
-  if (/^(?:panic:|thread [^\r\n]+ panicked at\b)/m.test(r.stderr)) return "panic in stderr";
+  const plainStderr = r.stderr.replace(/\x1b\[[0-9;:]*m/g, "");
+  if (/^(?:panic:|thread [^\r\n]+ panicked at\b)/m.test(plainStderr)) return "panic in stderr";
   return undefined;
 }
 
