@@ -45,6 +45,20 @@ function readVersion(pkgDir: string): string {
   return version;
 }
 
+/** Recognize the conventional npm alias without loading another package's helper. */
+function findNativeAlias(projectDir: string): string | undefined {
+  const pkg = findPackageDir(projectDir, "typescript7");
+  if (!pkg) return undefined;
+  try {
+    const manifest: { name?: unknown; version?: unknown } | null = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+    if (manifest?.name !== "typescript" || typeof manifest.version !== "string") return undefined;
+    const major = /^(0|[1-9]\d*)\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(manifest.version)?.[1];
+    return Number(major) >= 7 && existsSync(join(pkg, "lib", "getExePath.js")) ? pkg : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function exeFromPackage(pkgDir: string): Promise<string> {
   const helper = join(pkgDir, "lib", "getExePath.js");
   if (!existsSync(helper)) throw new DoctorError(`${pkgDir} has no lib/getExePath.js; is this a native TypeScript 7 / tsrs package?`);
@@ -108,7 +122,9 @@ export async function resolveBaseline(projectDir: string, explicit?: string): Pr
   }
   for (const [from, source] of [[projectDir, "project"], [SELF_DIR, "tsrs-doctor"]] as const) {
     const ts = findPackageDir(from, "typescript");
-    const pkg = ts && Number(readVersion(ts).split(".")[0]) >= 7 ? ts : findPackageDir(from, "@typescript/native-preview");
+    const pkg = ts && Number(readVersion(ts).split(".")[0]) >= 7
+      ? ts
+      : findPackageDir(from, "@typescript/native-preview") ?? (source === "project" ? findNativeAlias(from) : undefined);
     if (!pkg) continue;
     const bin = await exeFromPackage(pkg);
     return { name: "tsgo", bin, version: binaryVersion(bin), source };
