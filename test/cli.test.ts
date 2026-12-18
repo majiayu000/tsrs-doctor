@@ -47,6 +47,17 @@ describe("cli", () => {
     expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-(?:[\d.]+%C3%97%20(?:faster|slower)|same%20speed)/);
   });
 
+  for (const option of ["json", "md"]) {
+    test(`reports a missing --${option} output directory without a stack trace`, () => {
+      const p = project(`output-error-${option}`, { "a.ts": "export {};" });
+      const dest = join(dir, "missing", "report." + option);
+      const r = run([p, "--runs", "1", "--" + option, dest]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain(`tsrs-doctor: cannot write --${option} report: ${dest} (ENOENT)`);
+      expect(r.err).not.toMatch(/\n\s+at /);
+    });
+  }
+
   test("a baseline that disagrees is reported as differences, exit 1", () => {
     // A fake baseline that reports a different diagnostic than tsrs.
     const p = project("diff", { "a.ts": `export function f(a) { return a; }\n` });

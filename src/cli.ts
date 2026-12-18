@@ -158,9 +158,19 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   };
 
   console.log(renderTerminal(report));
-  if (values.json) writeFileSync(values.json as string, JSON.stringify(report, null, 2) + "\n");
-  if (values.md) writeFileSync(values.md as string, renderMarkdown(report));
+  if (values.json) writeReport("json", values.json as string, JSON.stringify(report, null, 2) + "\n");
+  if (values.md) writeReport("md", values.md as string, renderMarkdown(report));
   return crashes.length || differenceCount(report) ? 1 : 0;
+}
+
+function writeReport(option: "json" | "md", path: string, contents: string): void {
+  try {
+    writeFileSync(path, contents);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!code) throw error;
+    throw new DoctorError(`cannot write --${option} report: ${path} (${code})`);
+  }
 }
 
 function tail(s: string, lines = 20): string {
