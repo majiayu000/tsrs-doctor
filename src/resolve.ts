@@ -48,12 +48,18 @@ function readVersion(pkgDir: string): string {
 async function exeFromPackage(pkgDir: string): Promise<string> {
   const helper = join(pkgDir, "lib", "getExePath.js");
   if (!existsSync(helper)) throw new DoctorError(`${pkgDir} has no lib/getExePath.js; is this a native TypeScript 7 / tsrs package?`);
-  const mod = await import(pathToFileURL(helper).href);
+  let bin: unknown;
   try {
-    return mod.default();
-  } catch (e) {
-    throw new DoctorError(`${pkgDir}: ${(e as Error).message}`);
+    const mod = await import(pathToFileURL(helper).href);
+    bin = mod.default();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new DoctorError(`${helper}: ${reason}`);
   }
+  if (typeof bin !== "string" || !bin.trim()) {
+    throw new DoctorError(`${helper}: expected a non-empty binary path`);
+  }
+  return bin;
 }
 
 export function binaryVersion(bin: string, flag?: string): string {
