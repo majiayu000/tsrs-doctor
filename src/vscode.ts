@@ -119,7 +119,14 @@ function commentsIn(text: string): string[] {
 export function undoVscode(root: string, log: (s: string) => void = console.log): void {
   const backupPath = join(root, BACKUP);
   if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
-  const backup: Backup = JSON.parse(readFileSync(backupPath, "utf8"));
+  const backupText = readFileSync(backupPath, "utf8");
+  let backup: Backup;
+  try {
+    backup = JSON.parse(backupText);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new DoctorError(`${backupPath} is not valid JSON; fix it before undoing.`);
+  }
   const settingsPath = join(root, SETTINGS);
 
   if (existsSync(settingsPath)) {
