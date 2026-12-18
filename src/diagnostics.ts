@@ -13,8 +13,8 @@ export interface Diagnostic {
   text: string;
 }
 
-const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+): (.*)$/;
-const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+): (.*)$/;
+const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
+const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   const normalizePath = pathNormalizer();
@@ -32,12 +32,12 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
     if (m) {
       let file = normalizePath(m[1]!);
       if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
-      out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6]! });
+      out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6] ?? "" });
       continue;
     }
     m = GLOBAL_RE.exec(line);
     if (m) {
-      out.push({ kind: "global", file: "", line: 0, col: 0, category: m[1]!, code: +m[2]!, text: m[3]! });
+      out.push({ kind: "global", file: "", line: 0, col: 0, category: m[1]!, code: +m[2]!, text: m[3] ?? "" });
       continue;
     }
     // Unrecognized output is kept and compared verbatim so nothing is dropped silently.
