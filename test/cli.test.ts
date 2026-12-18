@@ -190,3 +190,30 @@ test("solution guidance tolerates null and malformed reference entries", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("solution configs with explicit empty includes cannot report identical diagnostics", () => {
+  const root = mkdtempSync(join(tmpdir(), "tsrs-solution-include-"));
+  try {
+    mkdirSync(join(root, "package"));
+    writeFileSync(join(root, "package", "tsconfig.json"), JSON.stringify({ files: ["source.ts"] }));
+    writeFileSync(join(root, "package", "source.ts"), "export {};\n");
+    writeFileSync(join(root, "source.ts"), "export {};\n");
+    const configPath = join(root, "tsconfig.json");
+    const runConfig = (include: string[]) => {
+      writeFileSync(configPath, JSON.stringify({ files: [], include, references: [{ path: "./package" }] }));
+      return run([root, "--runs", "1"]);
+    };
+
+    const actual = runConfig(["source.ts"]);
+    expect(actual.code).toBe(0);
+    expect(actual.out).toContain("identical diagnostics");
+
+    const solution = runConfig([]);
+    expect(solution.err).toContain("only lists project references");
+    expect(solution.err).toContain("-p package");
+    expect(solution.code).toBe(2);
+    expect(solution.out).toBe("");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
