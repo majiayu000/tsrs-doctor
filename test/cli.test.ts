@@ -44,7 +44,7 @@ describe("cli", () => {
     expect(report.perf.speedup).toBeGreaterThan(0);
     const mdText = readFileSync(md, "utf8");
     expect(mdText).toContain("## Performance");
-    expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-[\d.]+%C3%97%20faster/);
+    expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-(?:[\d.]+%C3%97%20(?:faster|slower)|same%20speed)/);
   });
 
   test("a baseline that disagrees is reported as differences, exit 1", () => {
@@ -213,6 +213,33 @@ test("solution configs with explicit empty includes cannot report identical diag
     expect(solution.err).toContain("-p package");
     expect(solution.code).toBe(2);
     expect(solution.out).toBe("");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a slower compiler is described as slower in CLI output and the saved badge", () => {
+  const root = mkdtempSync(join(tmpdir(), "tsrs-slower-compiler-"));
+  try {
+    writeFileSync(join(root, "tsconfig.json"), "{}");
+    const fast = join(root, "baseline");
+    const slow = join(root, "tsrs");
+    const compiler = (delay: boolean) =>
+      '#!/bin/sh\nif [ "$1" = --version ]; then echo "Version 7.1.0"; exit 0; fi\n'
+      + (delay ? "sleep 0.3\n" : "") + "exit 0\n";
+    writeFileSync(fast, compiler(false), { mode: 0o755 });
+    writeFileSync(slow, compiler(true), { mode: 0o755 });
+    const md = join(root, "report.md");
+    const json = join(root, "report.json");
+    const r = run([root, "--runs", "1", "--baseline", fast, "--tsrs", slow, "--md", md, "--json", json]);
+    expect(r.code).toBe(0);
+    const report = JSON.parse(readFileSync(json, "utf8"));
+    expect(report.perf.speedup).toBeLessThan(1);
+    expect(r.out).toContain("slower");
+    expect(r.out).not.toContain("faster");
+    const markdown = readFileSync(md, "utf8");
+    expect(markdown).toContain("%20slower");
+    expect(markdown).not.toContain("%20faster");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

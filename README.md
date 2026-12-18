@@ -31,7 +31,7 @@ performance, median of 5 runs:
 
 diagnostics: tsgo 0, tsrs 0; same 0, missing in tsrs 0, extra in tsrs 0, text differs 0
 
-tsrs is 3.1× faster and uses 4.0× less memory than tsgo on this repo, identical diagnostics
+tsrs vs tsgo on this repo: 3.1× faster, 4.0× less memory; identical diagnostics
 ```
 
 Real output on [type-fest](https://github.com/sindresorhus/type-fest) (Apple Silicon). More in [`examples/`](examples).
