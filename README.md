@@ -103,6 +103,8 @@ tsrs-doctor vscode [dir] [--undo]
 
 In a monorepo whose root `tsconfig.json` only lists `references`, tsrs-doctor stops and prints a `-p` command for each referenced project, because that config checks no files.
 
+If the project keeps legacy TypeScript under `typescript` and installs the native compiler as an npm alias under `typescript7` (for example `"typescript7": "npm:typescript@7.1.0-beta"`), Doctor can use that project alias instead of the bundled compiler. A project `typescript` version 7 or later or `@typescript/native-preview` takes precedence over the alias. Use `--baseline <bin>` to choose an exact binary, including for other alias names.
+
 ### In CI
 
 ```yaml
