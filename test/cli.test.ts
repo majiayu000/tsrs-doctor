@@ -134,6 +134,23 @@ describe("cli", () => {
     expect(r.err).toContain("-p packages/a");
   });
 
+  test("solution hints keep absolute project references absolute", () => {
+    const p = join(dir, "absolute-reference");
+    const solution = join(p, "nested");
+    const referenced = project("referenced-external", { "a.ts": "export {};\n" });
+    mkdirSync(solution, { recursive: true });
+    writeFileSync(join(solution, "tsconfig.json"), JSON.stringify({
+      files: [], references: [{ path: referenced }, { path: "./local" }],
+    }));
+    const hint = run([p, "-p", "nested"]);
+    expect(hint.code).toBe(2);
+    expect(hint.err.split("\n")).toContain(`  tsrs-doctor ${p} -p ${referenced}`);
+    expect(hint.err.split("\n")).toContain(`  tsrs-doctor ${p} -p ${join("nested", "local")}`);
+    const suggestion = hint.err.split("\n").find((line) => line.includes(referenced))!;
+    const projectArg = suggestion.split(" -p ")[1]!;
+    expect(run([p, "-p", projectArg, "--runs", "1"]).code).toBe(0);
+  });
+
   test("a project directory without tsconfig.json is a tool error", () => {
     const p = join(dir, "no-config");
     mkdirSync(p);
