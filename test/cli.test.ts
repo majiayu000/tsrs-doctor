@@ -146,6 +146,31 @@ describe("cli", () => {
     expect(r.err).toContain("-p packages/a");
   });
 
+  test("recognizes a references-only config with empty include and no files", () => {
+    const p = project("solution-implicit-files", { "a.ts": "export {};\n" });
+    const config = join(p, "tsconfig.json");
+    const missing = join(p, "no-such-baseline");
+    const references = [{ path: "./lib" }];
+    writeFileSync(config, JSON.stringify({ include: [], references }));
+    const result = run([p, "--baseline", missing]);
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(result.err).toContain("-p lib");
+
+    writeFileSync(join(p, "base.json"), JSON.stringify({ files: ["src/a.ts"] }));
+    for (const valid of [
+      { references },
+      { include: [], references, extends: "./base.json" },
+      { include: [], references, files: ["src/a.ts"] },
+    ]) {
+      writeFileSync(config, JSON.stringify(valid));
+      const control = run([p, "--baseline", missing]);
+      expect(control.code).toBe(2);
+      expect(control.err).toContain(missing);
+      expect(control.err).not.toContain("-p lib");
+    }
+  });
+
   test("solution hints keep absolute project references absolute", () => {
     const p = join(dir, "absolute-reference");
     const solution = join(p, "nested");
