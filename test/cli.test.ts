@@ -163,6 +163,19 @@ describe("cli", () => {
     expect(run([p, "-p", projectArg, "--runs", "1"]).code).toBe(0);
   });
 
+  test.skipIf(process.platform === "win32")("solution hints preserve spaces and apostrophes in project arguments", () => {
+    const p = join(dir, "workspace one");
+    const reference = "editor's tools";
+    mkdirSync(join(p, reference), { recursive: true });
+    writeFileSync(join(p, "tsconfig.json"), JSON.stringify({ files: [], references: [{ path: reference }] }));
+    const hint = run([p]);
+    expect(hint.code).toBe(2);
+    const command = hint.err.split("\n").find((line) => line.startsWith("  tsrs-doctor "))!;
+    const shell = Bun.spawnSync(["/bin/sh", "-c", 'capture() { printf "%s\\n" "$@"; }; ' + command.replace("tsrs-doctor", "capture")]);
+    expect(shell.exitCode).toBe(0);
+    expect(shell.stdout.toString().trimEnd().split("\n")).toEqual([p, "-p", reference]);
+  });
+
   test("a project directory without tsconfig.json is a tool error", () => {
     const p = join(dir, "no-config");
     mkdirSync(p);

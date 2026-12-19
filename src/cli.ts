@@ -214,6 +214,11 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
   return n;
 }
 
+function quoteHintArgument(value: string): string {
+  if (/^[a-zA-Z0-9_./:-]+$/.test(value) || process.platform === "win32") return value;
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
@@ -236,7 +241,7 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
     .filter((p: unknown): p is string => typeof p === "string" && p.trim() !== "")
-    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${isAbsolute(p) ? p : join(base, p)}`);
+    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : quoteHintArgument(dir) + " "}-p ${quoteHintArgument(isAbsolute(p) ? p : join(base, p))}`);
   const hint = refs.length ? `Run one of:\n${refs.join("\n")}` : "Pass a project that contains source files with -p.";
   throw new DoctorError(`${tsconfig} only lists project references, so it type-checks no files. ${hint}`);
 }
