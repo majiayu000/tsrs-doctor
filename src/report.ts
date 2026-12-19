@@ -170,7 +170,10 @@ function indent(s: string): string {
 
 function mdTable(rows: string[][]): string {
   const [head, ...body] = rows;
-  return [head, head!.map(() => "---"), ...body].map((r) => `| ${r!.join(" | ")} |`).join("\n");
+  // GFM splits a table on pipes even inside inline code spans.
+  const cell = (value: string) => value.replace(/(\\*)\|/g, (match, escapes: string) =>
+    escapes.length % 2 ? match : escapes + "\\|");
+  return [head, head!.map(() => "---"), ...body].map((r) => `| ${r!.map(cell).join(" | ")} |`).join("\n");
 }
 
 function fence(s: string): string {
