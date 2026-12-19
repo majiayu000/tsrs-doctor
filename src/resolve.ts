@@ -89,7 +89,9 @@ export function binaryVersion(bin: string, flag?: string): string {
   if (r.exitCode !== 0) {
     throw new DoctorError(`${bin} --version failed (exit ${r.exitCode}): ${r.stderr.toString().trim()}`);
   }
-  return r.stdout.toString().trim();
+  const version = r.stdout.toString().trim();
+  if (!version) throw new DoctorError(`${target}: --version printed no version on stdout`);
+  return version;
 }
 
 function checkExplicit(bin: string, flag: string): string {
