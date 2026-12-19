@@ -79,6 +79,18 @@ describe("cli", () => {
     expect(r.out).toContain("CRASH tsrs: exit code 101");
   });
 
+  test("a timed-out compile is reported, exit 1", () => {
+    const p = project("compile-timeout", { "a.ts": "export {};\n" });
+    const slow = join(dir, "slow-compile.sh");
+    const good = join(dir, "fast-compile.sh");
+    const probe = '#!/bin/sh\nif [ "$1" = --version ]; then echo "Version 7.1.2"; exit 0; fi\n';
+    writeFileSync(slow, probe + "exec sleep 3\n", { mode: 0o755 });
+    writeFileSync(good, probe + "exit 0\n", { mode: 0o755 });
+    const r = run([p, "--runs", "1", "--timeout", "1", "--baseline", good, "--tsrs", slow]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("CRASH tsrs: timed out");
+  });
+
   test("reports malformed project JSONC before making a solution suggestion", () => {
     const p = project("malformed-config", { "a.ts": "export {};\n" });
     const config = join(p, "tsconfig.json");

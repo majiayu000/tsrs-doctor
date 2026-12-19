@@ -35,12 +35,13 @@ Compare options
       --runs <n>         timed runs per compiler, median reported (default: 3)
       --tsrs <bin>       native tsrs binary (default: auto-detect)
       --baseline <bin>   baseline compiler, tsgo or tsc (default: auto-detect)
-      --timeout <sec>    per-run timeout (default: 600)
+      --timeout <sec>    timeout for each version probe or compile (default: 600)
       --json <file>      write the full report as JSON
       --md <file>        write the full report as Markdown
   -- <args>              passed to both compilers, e.g. -- --checkers 4
 
-Exit codes: 0 identical diagnostics, 1 differences or a crash, 2 tool error.`;
+Exit codes: 0 identical diagnostics; 1 differences or a compile crash/timeout;
+2 tool error (including a version probe timeout before compilation).`;
 
 function log(s: string) {
   console.error(s);

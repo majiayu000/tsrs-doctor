@@ -73,7 +73,7 @@ tsrs-doctor handles all four.
 4. **Warns about version skew** between the TypeScript commit tsrs ports and your tsgo.
 5. **Writes reports**: `--json` for CI and `--md` to paste into an issue.
 
-Exit codes: `0` identical diagnostics, `1` differences or a crash/timeout, `2` tool error.
+Exit codes: `0` for identical diagnostics; `1` for differences or a compile that crashes or times out; `2` for a tool error, including a compiler version probe that times out before compilation.
 
 ## Install
 
@@ -95,7 +95,7 @@ tsrs-doctor vscode [dir] [--undo]
       --runs <n>         timed runs per compiler (default: 3)
       --tsrs <bin>       native tsrs binary (default: auto-detect)
       --baseline <bin>   baseline compiler, tsgo or tsc (default: auto-detect)
-      --timeout <sec>    per-run timeout (default: 600)
+      --timeout <sec>    timeout for each version probe or compile (default: 600)
       --json <file>      full report as JSON
       --md <file>        full report as Markdown
   -- <args>              passed to both compilers, e.g. -- --checkers 4
