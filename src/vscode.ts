@@ -119,7 +119,14 @@ function commentsIn(text: string): string[] {
 export function undoVscode(root: string, log: (s: string) => void = console.log): void {
   const backupPath = join(root, BACKUP);
   if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
-  const backupText = readFileSync(backupPath, "utf8");
+  let backupText: string;
+  try {
+    backupText = readFileSync(backupPath, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!code) throw error;
+    throw new DoctorError(`cannot read VS Code undo backup: ${backupPath} (${code})`);
+  }
   let backup: Backup;
   try {
     backup = JSON.parse(backupText);
