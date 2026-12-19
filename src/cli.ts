@@ -236,7 +236,12 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
     throw new DoctorError(`${tsconfigPath}: expected a JSON object at the top level`);
   }
   const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
-  if (!Array.isArray(config.references) || !Array.isArray(config.files) || config.files.length || hasIncludes) return;
+  if (!Array.isArray(config.references) || hasIncludes) return;
+  const explicitEmptyFiles = Array.isArray(config.files) && config.files.length === 0;
+  // Without extends or files, an explicit empty include disables the default **/*.
+  const noImplicitFiles = config.files === undefined && config.extends === undefined &&
+    Array.isArray(config.include) && config.include.length === 0 && config.references.length > 0;
+  if (!explicitEmptyFiles && !noImplicitFiles) return;
   const base = dirname(tsconfig);
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
