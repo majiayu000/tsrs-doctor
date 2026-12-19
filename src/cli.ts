@@ -65,8 +65,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const timeout = positiveInt(values.timeout as string | undefined, 600, "--timeout");
 
   const [baseline, tsrs] = await Promise.all([
-    resolveBaseline(projectDir, values.baseline as string | undefined),
-    resolveTsrs(projectDir, values.tsrs as string | undefined),
+    resolveBaseline(projectDir, values.baseline as string | undefined, timeout),
+    resolveTsrs(projectDir, values.tsrs as string | undefined, timeout),
   ]);
   const warnings: string[] = [];
   const portedVersion = tsVersionOf(tsrs.version);
