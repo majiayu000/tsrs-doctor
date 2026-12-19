@@ -33,7 +33,7 @@ function readVersion(pkgDir: string): string {
   const manifest = join(pkgDir, "package.json");
   let metadata: { version?: unknown } | null;
   try {
-    metadata = JSON.parse(readFileSync(manifest, "utf8"));
+    metadata = JSON.parse(readFileSync(manifest, "utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new DoctorError(`${manifest}: could not read package metadata: ${reason}`);
@@ -50,7 +50,7 @@ function findNativeAlias(projectDir: string): string | undefined {
   const pkg = findPackageDir(projectDir, "typescript7");
   if (!pkg) return undefined;
   try {
-    const manifest: { name?: unknown; version?: unknown } | null = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+    const manifest: { name?: unknown; version?: unknown } | null = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8").replace(/^\uFEFF/, ""));
     if (manifest?.name !== "typescript" || typeof manifest.version !== "string") return undefined;
     const major = /^(0|[1-9]\d*)\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(manifest.version)?.[1];
     return Number(major) >= 7 && existsSync(join(pkg, "lib", "getExePath.js")) ? pkg : undefined;

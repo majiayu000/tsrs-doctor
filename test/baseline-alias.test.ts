@@ -86,3 +86,12 @@ test("CLI keeps native package and explicit path precedence over the alias", () 
     expect(invoke("--baseline", alias).baseline).toMatchObject({ version: "Version 7.1.0-beta", source: "--baseline" });
   });
 });
+
+test("CLI selects native TypeScript packages whose manifest has a UTF-8 BOM", () => {
+  withToolchain(({ packages, install, invoke }) => {
+    install(packages, "typescript7", "\uFEFF" + nativeAlias, "7.1.0-beta");
+    expect(invoke().baseline).toMatchObject({ version: "Version 7.1.0-beta", source: "project" });
+    install(packages, "typescript", '\uFEFF{"name":"typescript","version":"7.1.2","type":"module"}', "7.1.2");
+    expect(invoke().baseline).toMatchObject({ version: "Version 7.1.2", source: "project" });
+  });
+});
