@@ -33,7 +33,14 @@ interface Backup {
 const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } };
 
 function readSettings(path: string): { text: string; bom: string; value: Record<string, unknown> } {
-  const contents = readFileSync(path, "utf8");
+  let contents: string;
+  try {
+    contents = readFileSync(path, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!code) throw error;
+    throw new DoctorError(`cannot read VS Code settings: ${path} (${code})`);
+  }
   // jsonc-parser treats a UTF-8 BOM as unexpected input. Keep it outside the
   // edited JSONC so setup, the exact backup, and undo preserve it.
   const bom = contents.startsWith("\uFEFF") ? "\uFEFF" : "";
