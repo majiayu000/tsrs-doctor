@@ -3,7 +3,7 @@
 
 import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   alignDiagnostics,
@@ -235,7 +235,7 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
     .filter((p: unknown): p is string => typeof p === "string" && p.trim() !== "")
-    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${join(base, p)}`);
+    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${isAbsolute(p) ? p : join(base, p)}`);
   const hint = refs.length ? `Run one of:\n${refs.join("\n")}` : "Pass a project that contains source files with -p.";
   throw new DoctorError(`${tsconfig} only lists project references, so it type-checks no files. ${hint}`);
 }
