@@ -47,3 +47,34 @@ test("a directory occupying the undo backup path gets a concise read error", () 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("undo rejects structurally invalid JSON backups before touching the workspace", () => {
+  const root = mkdtempSync(join(tmpdir(), "doctor-vscode-backup-shape-"));
+  const settings = join(root, ".vscode", "settings.json");
+  const backup = join(root, ".vscode", "tsrs-tsdk", "backup.json");
+  const original = '{"js/ts.experimental.useTsgo": true, "editor.tabSize": 4}\n';
+  try {
+    mkdirSync(join(root, ".vscode", "tsrs-tsdk"), { recursive: true });
+    const cli = new URL("../src/cli.ts", import.meta.url).pathname;
+    const undo = () => Bun.spawnSync([process.execPath, cli, "vscode", root, "--undo"]);
+    const failures: string[] = [];
+    for (const value of [null, [], {}, { settingsExisted: "false", previous: {} },
+      { settingsExisted: true, previous: null }, { settingsExisted: true, previous: [] }]) {
+      mkdirSync(join(root, ".vscode", "tsrs-tsdk"), { recursive: true });
+      writeFileSync(settings, original);
+      const raw = JSON.stringify(value);
+      writeFileSync(backup, raw);
+      const result = undo();
+      const retained = Bun.file(backup).size > 0 && readFileSync(backup, "utf8") === raw;
+      if (result.exitCode !== 2 || result.stderr.toString().trim() !==
+          `tsrs-doctor: ${backup} has an invalid undo backup structure; fix it before undoing.` ||
+          !retained || readFileSync(settings, "utf8") !== original) failures.push(raw);
+    }
+    expect(failures).toEqual([]);
+    writeFileSync(backup, JSON.stringify({ settingsExisted: true, previous: { "js/ts.experimental.useTsgo": false } }));
+    expect(undo().exitCode).toBe(0);
+    expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual({ "js/ts.experimental.useTsgo": false, "editor.tabSize": 4 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

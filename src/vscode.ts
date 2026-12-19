@@ -116,6 +116,13 @@ function commentsIn(text: string): string[] {
   return comments;
 }
 
+function isUndoBackup(value: unknown): value is Backup {
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    "settingsExisted" in value && typeof value.settingsExisted === "boolean" &&
+    "previous" in value && typeof value.previous === "object" &&
+    value.previous !== null && !Array.isArray(value.previous);
+}
+
 export function undoVscode(root: string, log: (s: string) => void = console.log): void {
   const backupPath = join(root, BACKUP);
   if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
@@ -127,12 +134,15 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
     if (!code) throw error;
     throw new DoctorError(`cannot read VS Code undo backup: ${backupPath} (${code})`);
   }
-  let backup: Backup;
+  let backup: unknown;
   try {
     backup = JSON.parse(backupText);
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     throw new DoctorError(`${backupPath} is not valid JSON; fix it before undoing.`);
+  }
+  if (!isUndoBackup(backup)) {
+    throw new DoctorError(`${backupPath} has an invalid undo backup structure; fix it before undoing.`);
   }
   const settingsPath = join(root, SETTINGS);
 
