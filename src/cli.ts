@@ -3,7 +3,7 @@
 
 import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   alignDiagnostics,
@@ -49,6 +49,10 @@ function log(s: string) {
 async function compare(dir: string, values: Record<string, string | boolean | undefined>, passthrough: string[]) {
   for (const option of ["project", "baseline", "tsrs", "json", "md"]) {
     if (values[option] === "") throw new DoctorError(`--${option} requires a non-empty path`);
+  }
+  if (typeof values.json === "string" && typeof values.md === "string" &&
+      sameReportDestination(values.json, values.md)) {
+    throw new DoctorError("--json and --md must use different output paths");
   }
   const projectDir = resolve(dir);
   const project = (values.project as string | undefined) ?? "tsconfig.json";
@@ -161,6 +165,26 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (values.json) writeReport("json", values.json as string, JSON.stringify(report, null, 2) + "\n");
   if (values.md) writeReport("md", values.md as string, renderMarkdown(report));
   return crashes.length || differenceCount(report) ? 1 : 0;
+}
+
+function sameReportDestination(a: string, b: string): boolean {
+  if (a === b) return true;
+  try {
+    const left = statSync(a, { bigint: true });
+    const right = statSync(b, { bigint: true });
+    if (left.dev === right.dev && left.ino === right.ino) return true;
+  } catch {
+    // New reports may not exist yet.
+  }
+  if (basename(a) !== basename(b)) return false;
+  try {
+    // Use raw parent paths; lexical normalization changes `..` across symlinks.
+    const left = statSync(dirname(a), { bigint: true });
+    const right = statSync(dirname(b), { bigint: true });
+    return left.dev === right.dev && left.ino === right.ino;
+  } catch {
+    return false; // Preserve the normal write error for an unavailable parent.
+  }
 }
 
 function writeReport(option: "json" | "md", path: string, contents: string): void {
