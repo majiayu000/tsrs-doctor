@@ -24,13 +24,13 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
   --runs <n>             每个编译器计时几次，取中位数（默认 3）
   --tsrs <bin>           tsrs 原生二进制（默认自动查找）
   --baseline <bin>       参照编译器 tsgo / tsc（默认自动查找）
-  --timeout <sec>        单次运行超时（默认 600）
+  --timeout <sec>        每次版本探测或编译各自的超时秒数（默认 600）
   --json <file>          写 JSON 报告
   --md <file>            写 Markdown 报告
   -- <args...>           原样传给两个编译器（例如 -- --checkers 4）
 ```
 
-退出码：`0` 诊断完全一致；`1` 有差异或有编译器崩溃/超时；`2` 工具自身错误（找不到编译器、tsconfig 不存在、参数错误）。CI 可以直接用。
+退出码：`0` 诊断完全一致；`1` 有差异，或编译时崩溃、超时；`2` 工具错误（如编译前版本探测超时、找不到编译器、tsconfig 不存在或参数错误）。CI 可以直接用。
 
 ## 3. 找编译器
 
