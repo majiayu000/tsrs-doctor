@@ -3,7 +3,7 @@
 
 import { parse as parseJsonc, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   alignDiagnostics,
@@ -16,6 +16,7 @@ import {
   type Diagnostic,
   type Side,
 } from "./diagnostics.ts";
+import { sameOutput } from "./outputs.ts";
 import { renderMarkdown, renderTerminal, differenceCount, type Measure, type Report } from "./report.ts";
 import { DoctorError, resolveBaseline, resolveTsrs, tsVersionOf } from "./resolve.ts";
 import { crashReason, runOnce, stats, type RunResult } from "./run.ts";
@@ -60,6 +61,9 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const runs = positiveInt(values.runs as string | undefined, 3, "--runs");
   const timeout = positiveInt(values.timeout as string | undefined, 600, "--timeout");
 
+  if (typeof values.json === "string" && typeof values.md === "string" && sameOutput(values.json, values.md)) {
+    throw new DoctorError("--json and --md must write to different files");
+  }
   const [baseline, tsrs] = await Promise.all([
     resolveBaseline(projectDir, values.baseline as string | undefined),
     resolveTsrs(projectDir, values.tsrs as string | undefined),
@@ -189,6 +193,11 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
   return n;
 }
 
+/** Keep each path a single argument in the suggested POSIX command. */
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_./+-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
@@ -211,7 +220,11 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
     .filter((p: unknown): p is string => typeof p === "string" && p.trim() !== "")
-    .map((p: string) => `  tsrs-doctor ${dir === "." ? "" : dir + " "}-p ${join(base, p)}`);
+    .map((p: string) => {
+      const ref = isAbsolute(p) ? p : join(base, p);
+      const option = ref.startsWith("-") ? "--project=" : "-p ";
+      return `  tsrs-doctor ${dir === "." ? "" : shellArg(dir) + " "}${option}${shellArg(ref)}`;
+    });
   const hint = refs.length ? `Run one of:\n${refs.join("\n")}` : "Pass a project that contains source files with -p.";
   throw new DoctorError(`${tsconfig} only lists project references, so it type-checks no files. ${hint}`);
 }
