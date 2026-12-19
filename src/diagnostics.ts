@@ -200,11 +200,22 @@ export type Side = "missing" | "extra" | "changed";
 
 /** Returns a predicate: does this default-mode difference disappear when tsrs runs in Go mode? */
 export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) => boolean {
-  const baselineLeft = new Set([...goAlign.missing, ...goAlign.changed.map((c) => c.baseline)].map(exactKey));
-  const tsrsLeft = new Set([...goAlign.extra, ...goAlign.changed.map((c) => c.tsrs)].map(exactKey));
-  const groupsLeft = new Set(
-    [...goAlign.missing, ...goAlign.extra, ...goAlign.changed.map((c) => c.baseline)].map(diagKey),
-  );
+  const baselineLeft = new Set<string>();
+  const tsrsLeft = new Set<string>();
+  const groupsLeft = new Set<string>();
+  for (const d of goAlign.missing) {
+    baselineLeft.add(exactKey(d));
+    groupsLeft.add(diagKey(d));
+  }
+  for (const d of goAlign.extra) {
+    tsrsLeft.add(exactKey(d));
+    groupsLeft.add(diagKey(d));
+  }
+  for (const { baseline, tsrs } of goAlign.changed) {
+    baselineLeft.add(exactKey(baseline));
+    tsrsLeft.add(exactKey(tsrs));
+    groupsLeft.add(diagKey(baseline));
+  }
   return (d, side) => {
     if (side === "missing") return !baselineLeft.has(exactKey(d));
     if (side === "extra") return !tsrsLeft.has(exactKey(d));
