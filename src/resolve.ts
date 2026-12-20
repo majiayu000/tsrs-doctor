@@ -1,6 +1,6 @@
 // Locate the native tsrs binary and a baseline compiler (tsgo / TS 7 tsc, or a TS 5/6 tsc).
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -99,6 +99,16 @@ export function binaryVersion(bin: string, flag?: string, timeoutSec?: number): 
 function checkExplicit(bin: string, flag: string): string {
   const abs = resolve(bin);
   if (!existsSync(abs)) throw new DoctorError(`${flag} ${bin}: file not found`);
+  let directory: boolean;
+  try {
+    directory = statSync(abs).isDirectory();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new DoctorError(`${flag} ${bin}: could not inspect compiler path: ${reason}`);
+  }
+  if (directory) {
+    throw new DoctorError(`${flag} ${bin}: expected a compiler executable file, got a directory`);
+  }
   return abs;
 }
 
