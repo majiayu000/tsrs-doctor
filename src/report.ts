@@ -95,6 +95,11 @@ function perfRows(r: Report): string[][] {
   ];
 }
 
+function quoteReportArgument(value: string): string {
+  if (/^[a-zA-Z0-9_./:-]+$/.test(value)) return value;
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
 export function headline(r: Report): string {
   const n = differenceCount(r);
   if (n === 0 && r.crashes.length > 0) return "tsrs: diagnostic comparison incomplete (compiler run failed)";
@@ -123,7 +128,7 @@ export function renderTerminal(r: Report): string {
   const out: string[] = [];
   out.push(`baseline  ${r.baseline.version}  (${r.baseline.source}: ${r.baseline.bin})`);
   out.push(`tsrs      ${r.tsrs.version}  (${r.tsrs.source}: ${r.tsrs.bin})`);
-  out.push(`project   ${r.tsconfig}  args: ${r.args.join(" ")}`);
+  out.push(`project   ${r.tsconfig}  args: ${r.args.map(quoteReportArgument).join(" ")}`);
   for (const w of r.warnings) out.push(`warning: ${w}`);
   for (const c of r.crashes) out.push(`CRASH ${c.compiler}: ${c.reason}\n${indent(c.stderrTail)}`);
   if (r.perf) {
@@ -207,7 +212,7 @@ export function renderMarkdown(r: Report): string {
     mdTable([
       ["", ""],
       ["project", `\`${r.tsconfig}\``],
-      ["command", `\`<compiler> ${r.args.join(" ")}\``],
+      ["command", `\`<compiler> ${r.args.map(quoteReportArgument).join(" ")}\``],
       ["baseline", `\`${r.baseline.version}\` (${r.baseline.source})`],
       ["tsrs", `\`${r.tsrs.version}\` (${r.tsrs.source})`],
       ["platform", r.platform],
