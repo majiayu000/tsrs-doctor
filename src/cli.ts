@@ -260,9 +260,10 @@ export async function main(argv: string[]): Promise<number> {
   const dashdash = argv.indexOf("--");
   const own = dashdash >= 0 ? argv.slice(0, dashdash) : argv;
   const passthrough = dashdash >= 0 ? argv.slice(dashdash + 1) : [];
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
     args: own,
     allowPositionals: true,
+    tokens: true,
     options: {
       project: { type: "string", short: "p" },
       runs: { type: "string" },
@@ -283,6 +284,12 @@ export async function main(argv: string[]): Promise<number> {
   if (values.version) {
     console.log(VERSION);
     return 0;
+  }
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== "option" || token.value === undefined) continue;
+    if (seen.has(token.name)) throw new DoctorError(`--${token.name} may only be specified once`);
+    seen.add(token.name);
   }
   if (positionals[0] === "vscode") {
     if (positionals.length > 2 || passthrough.length || Object.keys(values).some((key) => key !== "undo")) {
