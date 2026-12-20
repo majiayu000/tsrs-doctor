@@ -90,7 +90,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const crashes: Report["crashes"] = [];
   for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
     const bad = results[key].map((r) => [r, crashReason(r)] as const).find(([, reason]) => reason);
-    if (bad) crashes.push({ compiler: c.name, reason: bad[1]!, stderrTail: tail(bad[0].stderr || bad[0].stdout) });
+    if (bad) crashes.push({ compiler: c.name, reason: bad[1]!, stderrTail: crashTail(bad[0]) });
   }
 
   const parse = (r: RunResult) => parseDiagnostics(r.stdout, projectDir);
@@ -107,7 +107,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     const goRun = await runOnce(tsrs.bin, [...args, ...goModeArgs], projectDir, timeout);
     const reason = crashReason(goRun);
     if (reason) {
-      crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: tail(goRun.stderr || goRun.stdout) });
+      crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
       gone = goneInGoMode(alignDiagnostics(baseRuns[0]!, parse(goRun)));
     }
@@ -196,6 +196,10 @@ function writeReport(option: "json" | "md", path: string, contents: string): voi
     if (!code) throw error;
     throw new DoctorError(`cannot write --${option} report: ${path} (${code})`);
   }
+}
+
+function crashTail(run: RunResult): string {
+  return tail(run.stderr.trim() ? run.stderr : run.stdout);
 }
 
 function tail(s: string, lines = 20): string {
