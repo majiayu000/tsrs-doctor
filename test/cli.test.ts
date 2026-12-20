@@ -58,6 +58,8 @@ describe("cli", () => {
     expect(report.perf.speedup).toBeGreaterThan(0);
     const mdText = readFileSync(md, "utf8");
     expect(mdText).toContain("## Performance");
+    expect(mdText).toContain("Project settings and compiler arguments control incremental caching.");
+    expect(mdText).not.toContain("no incremental cache");
     expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-(?:[\d.]+%C3%97%20(?:faster|slower)|same%20speed)/);
   });
 
