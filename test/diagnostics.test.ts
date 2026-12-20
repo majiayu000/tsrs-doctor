@@ -84,6 +84,15 @@ describe("unstableKeys", () => {
 });
 
 describe("goneInGoMode", () => {
+  test("attributes only the exact remaining number of duplicate differences", () => {
+    const [a] = parseDiagnostics("src/a.ts(1,7): error TS2322: duplicate");
+    const repeated = [a!, a!, a!];
+    const missing = goneInGoMode(alignDiagnostics(repeated, repeated.slice(0, 2)));
+    const extra = goneInGoMode(alignDiagnostics([], repeated.slice(0, 1)));
+    expect(repeated.map((d) => missing(d, "missing"))).toEqual([false, true, true]);
+    expect(repeated.map((d) => extra(d, "extra"))).toEqual([false, true, true]);
+  });
+
   test("only differences left in the Go-mode alignment persist", () => {
     const base = parseDiagnostics([line("a.ts", 1, 1, "x"), line("a.ts", 2, 2)].join("\n"));
     const tsrsDefault = parseDiagnostics([line("a.ts", 1, 1, "y"), line("a.ts", 5, 4111)].join("\n"));
