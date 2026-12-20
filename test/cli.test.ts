@@ -32,16 +32,19 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 describe("cli", () => {
   test.skipIf(process.platform === "win32")("Markdown report keeps pipes in project filenames inside their cells", () => {
     const p = project("report-pipe", { "a.ts": "export {};\n" });
-    const config = "tsconfig|variant.json";
+    const config = "demo tsconfig|variant.json";
     writeFileSync(join(p, config), readFileSync(join(p, "tsconfig.json")));
     const md = join(p, "report.md");
     const json = join(p, "report.json");
     const r = run([p, "-p", config, "--runs", "1", "--md", md, "--json", json]);
     expect(r.code).toBe(0);
     const markdown = readFileSync(md, "utf8");
-    expect(markdown).toContain("| project | `tsconfig\\|variant.json` |");
-    expect(markdown).toContain("| command | `<compiler> -p tsconfig\\|variant.json --noEmit --pretty false` |");
-    expect(JSON.parse(readFileSync(json, "utf8")).tsconfig).toBe(config);
+    expect(r.out).toContain("args: -p 'demo tsconfig|variant.json' --noEmit --pretty false");
+    expect(markdown).toContain("| project | `demo tsconfig\\|variant.json` |");
+    expect(markdown).toContain("| command | `<compiler> -p 'demo tsconfig\\|variant.json' --noEmit --pretty false` |");
+    const report = JSON.parse(readFileSync(json, "utf8"));
+    expect(report.tsconfig).toBe(config);
+    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false"]);
   });
 
   test("identical diagnostics exit 0 and write JSON and Markdown", () => {
