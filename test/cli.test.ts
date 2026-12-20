@@ -88,9 +88,16 @@ describe("cli", () => {
     const p = project("crash", { "a.ts": `export {};\n` });
     const fake = join(dir, "crash.sh");
     writeFileSync(fake, `#!/bin/sh\nif [ "$1" = --version ]; then echo "Version 7.1.0-dev.20260930.4"; exit 0; fi\necho "thread main panicked at checker.rs" >&2\nexit 101\n`, { mode: 0o755 });
-    const r = run([p, "--runs", "1", "--tsrs", fake]);
+    const reportPath = join(p, "report.md");
+    const r = run([p, "--runs", "1", "--tsrs", fake, "--md", reportPath]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("CRASH tsrs: exit code 101");
+    const headline = "tsrs: diagnostic comparison incomplete (compiler run failed)";
+    const markdown = readFileSync(reportPath, "utf8");
+    for (const output of [r.out, markdown]) {
+      expect(output).toContain(headline);
+      expect(output).not.toContain("identical diagnostics");
+    }
   });
 
   test("a timed-out compile is reported, exit 1", () => {
