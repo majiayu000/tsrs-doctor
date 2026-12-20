@@ -47,6 +47,22 @@ describe("cli", () => {
     expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false"]);
   });
 
+  test("Markdown report keeps backticks in the project path and command code spans", () => {
+    const p = project("report-backticks", { "a.ts": "export {};\n" });
+    const config = "`demo ``variant.json";
+    writeFileSync(join(p, config), readFileSync(join(p, "tsconfig.json")));
+    const md = join(p, "report.md");
+    const json = join(p, "report.json");
+    const r = run([p, "-p", config, "--runs", "1", "--md", md, "--json", json]);
+    expect(r.code).toBe(0);
+    const markdown = readFileSync(md, "utf8");
+    expect(markdown).toContain("| project | ``` `demo ``variant.json ``` |");
+    expect(markdown).toContain("| command | ```<compiler> -p '`demo ``variant.json' --noEmit --pretty false``` |");
+    const report = JSON.parse(readFileSync(json, "utf8"));
+    expect(report.tsconfig).toBe(config);
+    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false"]);
+  });
+
   test("identical diagnostics exit 0 and write JSON and Markdown", () => {
     const p = project("errors", { "a.ts": `const x: number = "s";\nexport function f(a) { return a; }\n` });
     const json = join(dir, "r.json");
