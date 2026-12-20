@@ -88,7 +88,8 @@ export function binaryVersion(bin: string, flag?: string, timeoutSec?: number): 
   })();
   if (r.exitedDueToTimeout) throw new DoctorError(`${target}: --version timed out after ${timeoutSec} second(s)`);
   if (r.exitCode !== 0) {
-    throw new DoctorError(`${bin} --version failed (exit ${r.exitCode}): ${r.stderr.toString().trim()}`);
+    const diagnostic = r.stderr.toString().trim() || r.stdout.toString().trim();
+    throw new DoctorError(`${bin} --version failed (exit ${r.exitCode})${diagnostic ? `: ${diagnostic}` : ""}`);
   }
   const version = r.stdout.toString().trim();
   if (!version) throw new DoctorError(`${target}: --version printed no version on stdout`);

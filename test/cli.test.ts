@@ -1,7 +1,7 @@
 // End-to-end: run the CLI against small fixture projects with the bundled tsrs and tsgo.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -241,6 +241,21 @@ describe("cli", () => {
       expect(r.stderr.toString()).toContain("needs Bun");
     },
   );
+
+  test.skipIf(process.platform === "win32")("failed version probes report stdout when stderr is empty", () => {
+    const p = project("version-output", { "a.ts": "export {};\n" });
+    const binary = join(p, "fake-compiler");
+    writeFileSync(binary, "#!/bin/sh\nprintf 'compiler setup incomplete\\n'\nexit 7\n");
+    chmodSync(binary, 0o755);
+    const r = run([p, "--baseline", binary]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("--version failed (exit 7): compiler setup incomplete");
+    writeFileSync(binary, "#!/bin/sh\nprintf 'secondary output\\n'\nprintf 'primary diagnostic\\n' >&2\nexit 7\n");
+    const control = run([p, "--baseline", binary]);
+    expect(control.code).toBe(2);
+    expect(control.err).toContain("--version failed (exit 7): primary diagnostic");
+    expect(control.err).not.toContain("secondary output");
+  });
 
   test("an existing but non-executable compiler is a concise tool error", () => {
     const p = project("cannot-execute", { "a.ts": "export {};\n" });
