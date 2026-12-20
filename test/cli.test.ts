@@ -360,3 +360,17 @@ test("a slower compiler is described as slower in CLI output and the saved badge
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test.skipIf(process.platform === "win32")("compiler diagnostic parity tolerates CR-only adapter output", () => {
+  const p = project("cr-only", { "a.ts": "export {};\n" });
+  const first = "src/a.ts(1,7): error TS2322: Type mismatch.";
+  const second = "error TS5110: Option mismatch.";
+  const base = join(dir, "baseline-cr.sh");
+  const native = join(dir, "native-lf.sh");
+  for (const [path, separator] of [[base, "\\r"], [native, "\\n"]]) {
+    writeFileSync(path!, `#!/bin/sh\nif [ "$1" = --version ]; then echo "Version 7.1.0-dev.20260930.4"; exit 0; fi\nprintf '%s${separator}%s${separator}' '${first}' '${second}'\nexit 2\n`, { mode: 0o755 });
+  }
+  const r = run([p, "--runs", "1", "--baseline", base, "--tsrs", native]);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("identical diagnostics");
+});

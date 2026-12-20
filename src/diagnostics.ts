@@ -20,7 +20,7 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   const normalizePath = pathNormalizer();
   const out: Diagnostic[] = [];
   const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
-  for (const raw of output.split(/\r?\n/)) {
+  for (const raw of output.split(/\r\n?|\n/)) {
     const line = raw.trimEnd();
     if (line === "") continue;
     // A relative file name can start with whitespace. Match full headers before continuations.
