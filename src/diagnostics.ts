@@ -13,8 +13,8 @@ export interface Diagnostic {
   text: string;
 }
 
-const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
-const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+):(?: (.*))?$/;
+const FILE_RE = /^(.+?)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+):(?: ([^\r\n]*))?$/;
+const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+):(?: ([^\r\n]*))?$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   const normalizePath = pathNormalizer();
