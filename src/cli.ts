@@ -204,7 +204,7 @@ function crashTail(run: RunResult): string {
 }
 
 function tail(s: string, lines = 20): string {
-  return s.trimEnd().split("\n").slice(-lines).join("\n");
+  return s.trimEnd().split(/\r\n?|\n/).slice(-lines).join("\n");
 }
 
 function positiveInt(v: string | undefined, def: number, flag: string): number {
