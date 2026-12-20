@@ -14,6 +14,7 @@ test.each([true, false])("only compares with Go mode against a healthy baseline 
       "#!/bin/sh",
       'if [ "$1" = "--version" ]; then echo "Version 7.1.0"; exit 0; fi',
       'echo "error TS1001: sample baseline diagnostic"',
+      ...(crash ? ["printf ' \n' >&2"] : []),
       crash ? "exit 3" : "exit 1",
       "",
     ].join("\n"), { mode: 0o755 });
@@ -36,6 +37,7 @@ test.each([true, false])("only compares with Go mode against a healthy baseline 
     expect(result.exitCode).toBe(1);
     const report = JSON.parse(readFileSync(output, "utf8"));
     expect(report.crashes.map((item: { reason: string }) => item.reason)).toEqual(crash ? ["exit code 3"] : []);
+    if (crash) expect(report.crashes[0]?.stderrTail).toBe("error TS1001: sample baseline diagnostic");
     expect(result.stderr.toString().includes("re-running tsrs")).toBe(!crash);
     expect(report.diagnostics.goModeArgs).toEqual(crash ? null : ["--checkerAssignment", "go", "--noLazyMembers", "--checkers", "4"]);
     expect(report.diagnostics.missing[0]?.goneInGoMode).toBe(crash ? null : true);
