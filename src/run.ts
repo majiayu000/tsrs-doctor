@@ -38,7 +38,7 @@ export function crashReason(r: RunResult): string | undefined {
   if (r.exitCode !== 0 && r.exitCode !== 1 && r.exitCode !== 2) return `exit code ${r.exitCode}`;
   // Recognize native crash headers, not the word panic in a diagnostic path.
   const plainStderr = r.stderr.replace(/\x1b\[[0-9;:]*m/g, "");
-  if (/^(?:panic:|thread [^\r\n]+ panicked at\b)/m.test(plainStderr)) return "panic in stderr";
+  if (/(?:^|[\r\n])(?:panic:|thread [^\r\n]+ panicked at\b)/.test(plainStderr)) return "panic in stderr";
   if ((r.exitCode === 1 || r.exitCode === 2) && !r.stdout.trim()) {
     return `exit code ${r.exitCode} without diagnostic output on stdout`;
   }
