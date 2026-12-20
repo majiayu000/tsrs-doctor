@@ -377,3 +377,27 @@ test.skipIf(process.platform === "win32")("compiler diagnostic parity tolerates 
   expect(r.code).toBe(0);
   expect(r.out).toContain("identical diagnostics");
 });
+
+test.skipIf(process.platform === "win32")("preserves timed results when only the Go-mode rerun fails", () => {
+  const p = project("go-crash-stats", { "a.ts": "export {};\n" });
+  const baseline = join(p, "baseline");
+  const tsrs = join(p, "tsrs");
+  const json = join(p, "report.json");
+  const md = join(p, "report.md");
+  const probe = '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Version 7.1.0"; exit 0; fi\n';
+  writeFileSync(baseline, probe + 'echo "error TS1001: baseline only"\nexit 1\n', { mode: 0o755 });
+  writeFileSync(tsrs, probe + [
+    'for arg in "$@"; do',
+    '  if [ "$arg" = "--checkerAssignment" ]; then echo "go rerun failed" >&2; exit 3; fi',
+    "done", "exit 0", "",
+  ].join("\n"), { mode: 0o755 });
+
+  const r = run([p, "--runs", "1", "--baseline", baseline, "--tsrs", tsrs, "--json", json, "--md", md]);
+  expect(r.code).toBe(1);
+  const report = JSON.parse(readFileSync(json, "utf8"));
+  expect(report.crashes).toEqual([{ compiler: "tsrs (Go mode)", reason: "exit code 3", stderrTail: "go rerun failed" }]);
+  expect(report.diagnostics.missing[0].goneInGoMode).toBeNull();
+  expect(report.perf).not.toBeNull();
+  expect(r.out).toContain("performance, median of 1 run:");
+  expect(readFileSync(md, "utf8")).toContain("## Performance");
+});

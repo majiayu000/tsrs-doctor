@@ -101,7 +101,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   let goModeArgs: string[] | null = null;
   let gone: ((d: Diagnostic, side: Side) => boolean) | null = null;
-  if (hasDifferences(align) && crashes.length === 0) {
+  const timedRunsSucceeded = crashes.length === 0;
+  if (hasDifferences(align) && timedRunsSucceeded) {
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
     const goRun = await runOnce(tsrs.bin, [...args, ...goModeArgs], projectDir, timeout);
@@ -125,7 +126,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     maxRssBytes: stats(rs.map((r) => r.maxRssBytes)),
   });
   const perf =
-    crashes.length === 0
+    timedRunsSucceeded
       ? (() => {
           const b = measure(results.baseline);
           const t = measure(results.tsrs);
