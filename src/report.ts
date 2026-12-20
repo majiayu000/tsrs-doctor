@@ -182,17 +182,29 @@ function mdTable(rows: string[][]): string {
   return [head, head!.map(() => "---"), ...body].map((r) => `| ${r!.map(cell).join(" | ")} |`).join("\n");
 }
 
+function backtickMarker(value: string, minimum: number): string {
+  const prefix = "`".repeat(minimum);
+  let width = minimum;
+  for (let start = value.indexOf(prefix); start !== -1;) {
+    let end = start + minimum;
+    while (value.charCodeAt(end) === 96) end++;
+    width = Math.max(width, end - start + 1);
+    start = value.indexOf(prefix, end);
+  }
+  return width === minimum ? prefix : "`".repeat(width);
+}
+
+function inlineCode(value: string): string {
+  const marker = backtickMarker(value, 1);
+  // Keep edge backticks separate from the delimiter. CommonMark removes
+  // one surrounding space when both are present and the content is not all spaces.
+  const pad = value.startsWith("`") || value.endsWith("`") || (value.startsWith(" ") && value.endsWith(" ") && /[^ ]/.test(value));
+  return marker + (pad ? " " + value + " " : value) + marker;
+}
+
 function fence(s: string): string {
   // A multi-line diagnostic can itself include a Markdown fence.
-  let width = 3;
-  // One or two inline backticks can't affect a fence of at least three.
-  for (let start = s.indexOf("```"); start !== -1;) {
-    let end = start + 3;
-    while (s.charCodeAt(end) === 96) end++;
-    width = Math.max(width, end - start + 1);
-    start = s.indexOf("```", end);
-  }
-  const marker = "`".repeat(width);
+  const marker = backtickMarker(s, 3);
   return marker + "\n" + s + "\n" + marker;
 }
 
@@ -211,8 +223,8 @@ export function renderMarkdown(r: Report): string {
   out.push(
     mdTable([
       ["", ""],
-      ["project", `\`${r.tsconfig}\``],
-      ["command", `\`<compiler> ${r.args.map(quoteReportArgument).join(" ")}\``],
+      ["project", inlineCode(r.tsconfig)],
+      ["command", inlineCode(`<compiler> ${r.args.map(quoteReportArgument).join(" ")}`)],
       ["baseline", `\`${r.baseline.version}\` (${r.baseline.source})`],
       ["tsrs", `\`${r.tsrs.version}\` (${r.tsrs.source})`],
       ["platform", r.platform],
