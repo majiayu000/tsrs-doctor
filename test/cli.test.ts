@@ -401,3 +401,25 @@ test.skipIf(process.platform === "win32")("preserves timed results when only the
   expect(r.out).toContain("performance, median of 1 run:");
   expect(readFileSync(md, "utf8")).toContain("## Performance");
 });
+
+test.skipIf(process.platform === "win32")("nonzero compile with empty stdout cannot establish parity", () => {
+  const p = project("empty-compile-output", { "a.ts": "export {};\n" });
+  const probe = '#!/bin/sh\nif [ "$1" = --version ]; then echo "Version 7.1.0"; exit 0; fi\n';
+  const good = join(p, "good");
+  const bad = join(p, "bad");
+  const json = join(p, "report.json");
+  writeFileSync(good, probe + "exit 0\n", { mode: 0o755 });
+  for (const code of [1, 2]) {
+    writeFileSync(bad, probe + "printf ' \\n'; echo 'cannot load compiler' >&2; exit " + code + "\n", { mode: 0o755 });
+    const r = run([p, "--baseline", good, "--tsrs", bad, "--runs", "1", "--json", json]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("diagnostic comparison incomplete");
+    expect(r.out).not.toContain("identical diagnostics");
+    const report = JSON.parse(readFileSync(json, "utf8"));
+    expect(report.perf).toBeNull();
+    expect(report.crashes).toEqual([{
+      compiler: "tsrs", reason: "exit code " + code + " without diagnostic output on stdout",
+      stderrTail: "cannot load compiler",
+    }]);
+  }
+});
