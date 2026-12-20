@@ -221,7 +221,7 @@ export function renderMarkdown(r: Report): string {
       "",
       `## Performance`,
       "",
-      `Median of ${r.runs} fresh runs each, interleaved, no incremental cache. Each compiler uses its default thread count unless the command says otherwise.`,
+      `Median of ${r.runs} runs each, interleaved in fresh processes. Project settings and compiler arguments control incremental caching. Each compiler uses its default thread count unless the command says otherwise.`,
       "",
       mdTable(perfRows(r)),
     );
