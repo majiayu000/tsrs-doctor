@@ -105,7 +105,7 @@ function quoteReportArgument(value: string): string {
 
 export function headline(r: Report): string {
   const n = differenceCount(r);
-  if (n === 0 && r.crashes.length > 0) return "tsrs: diagnostic comparison incomplete (compiler run failed)";
+  if (!r.perf && r.crashes.length > 0) return "tsrs: diagnostic comparison incomplete (compiler run failed)";
   const parity = n === 0 ? "identical diagnostics" : `${n} diagnostic difference${n === 1 ? "" : "s"}`;
   if (!r.perf) return `tsrs: ${parity}`;
   const [wall, memory] = comparisons(r.perf);
