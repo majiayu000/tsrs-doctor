@@ -35,6 +35,12 @@ test.each([true, false])("only compares with Go mode against a healthy baseline 
       "--baseline", baseline, "--tsrs", tsrs, "--json", output,
     ], { cwd: root, stdout: "pipe", stderr: "pipe" });
     expect(result.exitCode).toBe(1);
+    const headline = result.stdout.toString().trimEnd().split("\n").at(-1);
+    if (crash) {
+      expect(headline).toBe("tsrs: diagnostic comparison incomplete (compiler run failed)");
+    } else {
+      expect(headline).toContain("1 diagnostic difference");
+    }
     const report = JSON.parse(readFileSync(output, "utf8"));
     expect(report.crashes.map((item: { reason: string }) => item.reason)).toEqual(crash ? ["exit code 3"] : []);
     if (crash) expect(report.crashes[0]?.stderrTail).toBe("error TS1001: sample baseline diagnostic");
