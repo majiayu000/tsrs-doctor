@@ -13,7 +13,7 @@ test("broken TypeScript package metadata gets a path-specific CLI error", () => 
     const run = () => Bun.spawnSync([
       process.execPath, resolve(import.meta.dir, "../src/cli.ts"), ".", "--tsrs", process.execPath,
     ], { cwd: root, stdout: "pipe", stderr: "pipe" });
-    for (const broken of ["{invalid", "null", '{"version":7}']) {
+    for (const broken of ["{invalid", "null", '{"version":7}', '{"version":"garbled"}']) {
       writeFileSync(manifest, broken);
       const result = run();
       const stderr = result.stderr.toString();
