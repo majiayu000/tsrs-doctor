@@ -56,7 +56,10 @@ function direction(ratio: number, better: string, worse: string, equal: string):
   const multiple = ratio < 1 ? 1 / ratio : ratio;
   if (!(ratio > 0) || !Number.isFinite(multiple)) return "not comparable";
   if (ratio === 1) return equal;
-  return multiple.toFixed(1) + "× " + (ratio < 1 ? worse : better);
+  let digits = 1;
+  let label = multiple.toFixed(digits);
+  while (Number(label) === 1) label = multiple.toFixed(++digits);
+  return label + "× " + (ratio < 1 ? worse : better);
 }
 
 function comparisons(p: NonNullable<Report["perf"]>): [wall: string, memory: string] {
