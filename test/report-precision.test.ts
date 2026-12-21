@@ -53,3 +53,15 @@ test("comparison labels point in the measured direction without changing raw rat
     expect(text).toContain("same memory");
   }
 });
+
+test("near ties keep a visible difference in comparison multipliers", () => {
+  const report = fixture();
+  report.perf!.speedup = 1.004;
+  report.perf!.memoryRatio = 1 / 1.02;
+  const before = JSON.stringify(report);
+  for (const text of [renderTerminal(report), renderMarkdown(report)]) {
+    expect(text).toContain("1.004× faster");
+    expect(text).toContain("1.02× more memory");
+  }
+  expect(JSON.stringify(report)).toBe(before);
+});
