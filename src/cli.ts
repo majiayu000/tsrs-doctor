@@ -295,6 +295,7 @@ export async function main(argv: string[]): Promise<number> {
     if (positionals.length > 2 || passthrough.length || Object.keys(values).some((key) => key !== "undo")) {
       throw new DoctorError("Usage: tsrs-doctor vscode [dir] [--undo]");
     }
+    if (positionals[1] === "") throw new DoctorError("directory argument must not be empty");
     const root = resolve(positionals[1] ?? ".");
     if (values.undo) undoVscode(root);
     else setupVscode(root);
@@ -302,6 +303,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   if (positionals.length > 1) throw new DoctorError(`unexpected arguments: ${positionals.slice(1).join(" ")}`);
   if (values.undo) throw new DoctorError("--undo only applies to `tsrs-doctor vscode`");
+  if (positionals[0] === "") throw new DoctorError("directory argument must not be empty");
   return compare(positionals[0] ?? ".", values, passthrough);
 }
 
