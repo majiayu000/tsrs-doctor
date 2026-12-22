@@ -18,6 +18,7 @@ import {
 } from "./diagnostics.ts";
 import { renderMarkdown, renderTerminal, differenceCount, type Measure, type Report } from "./report.ts";
 import { DoctorError, resolveBaseline, resolveTsrs, tsVersionOf } from "./resolve.ts";
+import { regularReportPair, writeReportPair } from "./report-files.ts";
 import { crashReason, runOnce, stats, type RunResult } from "./run.ts";
 import { setupVscode, undoVscode } from "./vscode.ts";
 
@@ -164,8 +165,12 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   };
 
   console.log(renderTerminal(report));
-  if (values.json) writeReport("json", values.json as string, JSON.stringify(report, null, 2) + "\n");
-  if (values.md) writeReport("md", values.md as string, renderMarkdown(report));
+  if (typeof values.json === "string" && typeof values.md === "string" && regularReportPair(values.json, values.md)) {
+    writeReportPair(values.json, JSON.stringify(report, null, 2) + "\n", values.md, renderMarkdown(report));
+  } else {
+    if (values.json) writeReport("json", values.json as string, JSON.stringify(report, null, 2) + "\n");
+    if (values.md) writeReport("md", values.md as string, renderMarkdown(report));
+  }
   return crashes.length || differenceCount(report) ? 1 : 0;
 }
 
