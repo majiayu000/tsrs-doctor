@@ -209,7 +209,16 @@ function crashTail(run: RunResult): string {
 }
 
 function tail(s: string, lines = 20): string {
-  return s.trimEnd().split(/\r\n?|\n/).slice(-lines).join("\n");
+  const text = s.trimEnd();
+  // Scan back only as far as the retained tail, rather than allocating every line.
+  let separators = 0;
+  for (let i = text.length - 1; i >= 0; i--) {
+    const ch = text.charCodeAt(i);
+    if (ch !== 10 && ch !== 13) continue;
+    if (++separators === lines) return text.slice(i + 1).replace(/\r\n?/g, "\n");
+    if (ch === 10 && text.charCodeAt(i - 1) === 13) i--;
+  }
+  return text.replace(/\r\n?/g, "\n");
 }
 
 function positiveInt(v: string | undefined, def: number, flag: string): number {
