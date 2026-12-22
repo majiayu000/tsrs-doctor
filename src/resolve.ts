@@ -29,7 +29,12 @@ function findPackageDir(from: string, name: string): string | undefined {
   }
 }
 
-function readVersion(pkgDir: string): string {
+function packageMajor(version: string): number | undefined {
+  const major = /^(0|[1-9]\d*)\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(version)?.[1];
+  return major === undefined ? undefined : Number(major);
+}
+
+function readPackageMajor(pkgDir: string): number {
   const manifest = join(pkgDir, "package.json");
   let metadata: { version?: unknown } | null;
   try {
@@ -42,7 +47,9 @@ function readVersion(pkgDir: string): string {
   if (typeof version !== "string" || !version.trim()) {
     throw new DoctorError(`${manifest}: expected a non-empty package version string`);
   }
-  return version;
+  const major = packageMajor(version.trim());
+  if (major === undefined) throw new DoctorError(`${manifest}: expected a valid package version`);
+  return major;
 }
 
 /** Recognize the conventional npm alias without loading another package's helper. */
@@ -52,8 +59,8 @@ function findNativeAlias(projectDir: string): string | undefined {
   try {
     const manifest: { name?: unknown; version?: unknown } | null = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8").replace(/^\uFEFF/, ""));
     if (manifest?.name !== "typescript" || typeof manifest.version !== "string") return undefined;
-    const major = /^(0|[1-9]\d*)\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(manifest.version)?.[1];
-    return Number(major) >= 7 && existsSync(join(pkg, "lib", "getExePath.js")) ? pkg : undefined;
+    const major = packageMajor(manifest.version);
+    return major !== undefined && major >= 7 && existsSync(join(pkg, "lib", "getExePath.js")) ? pkg : undefined;
   } catch {
     return undefined;
   }
@@ -136,7 +143,7 @@ export async function resolveBaseline(projectDir: string, explicit?: string, tim
   }
   for (const [from, source] of [[projectDir, "project"], [SELF_DIR, "tsrs-doctor"]] as const) {
     const ts = findPackageDir(from, "typescript");
-    const pkg = ts && Number(readVersion(ts).split(".")[0]) >= 7
+    const pkg = ts && readPackageMajor(ts) >= 7
       ? ts
       : findPackageDir(from, "@typescript/native-preview") ?? (source === "project" ? findNativeAlias(from) : undefined);
     if (!pkg) continue;
