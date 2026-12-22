@@ -198,27 +198,36 @@ export function isUnstable(d: Diagnostic, unstable: Set<string>): boolean {
 
 export type Side = "missing" | "extra" | "changed";
 
-/** Returns a predicate: does this default-mode difference disappear when tsrs runs in Go mode? */
+/** Classify each default-mode occurrence once, as the report walks the differences. */
 export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) => boolean {
-  const baselineLeft = new Set<string>();
-  const tsrsLeft = new Set<string>();
+  const baselineLeft = new Map<string, number>();
+  const tsrsLeft = new Map<string, number>();
+  const increment = (counts: Map<string, number>, key: string) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
+  const consume = (counts: Map<string, number>, key: string) => {
+    const count = counts.get(key) ?? 0;
+    if (count === 0) return false;
+    counts.set(key, count - 1);
+    return true;
+  };
   const groupsLeft = new Set<string>();
   for (const d of goAlign.missing) {
-    baselineLeft.add(exactKey(d));
+    increment(baselineLeft, exactKey(d));
     groupsLeft.add(diagKey(d));
   }
   for (const d of goAlign.extra) {
-    tsrsLeft.add(exactKey(d));
+    increment(tsrsLeft, exactKey(d));
     groupsLeft.add(diagKey(d));
   }
   for (const { baseline, tsrs } of goAlign.changed) {
-    baselineLeft.add(exactKey(baseline));
-    tsrsLeft.add(exactKey(tsrs));
+    increment(baselineLeft, exactKey(baseline));
+    increment(tsrsLeft, exactKey(tsrs));
     groupsLeft.add(diagKey(baseline));
   }
   return (d, side) => {
-    if (side === "missing") return !baselineLeft.has(exactKey(d));
-    if (side === "extra") return !tsrsLeft.has(exactKey(d));
+    if (side === "missing") return !consume(baselineLeft, exactKey(d));
+    if (side === "extra") return !consume(tsrsLeft, exactKey(d));
     return !groupsLeft.has(diagKey(d));
   };
 }
