@@ -243,6 +243,16 @@ describe("cli", () => {
     expect(shell.stdout.toString().trimEnd().split("\n")).toEqual([p, "-p", reference]);
   });
 
+  test("solution hints for a project directory starting with a dash can be run", () => {
+    const p = join(dir, "dash-solution");
+    project("dash-solution/-app", { "a.ts": "export {};\n" });
+    writeFileSync(join(p, "tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "./-app" }] }));
+    const hint = run([p]);
+    expect(hint.code).toBe(2);
+    expect(hint.err.split("\n")).toContain(`  tsrs-doctor ${p} -p ./-app`);
+    expect(run([p, "-p", "./-app", "--runs", "1"]).code).toBe(0);
+  });
+
   test("a project directory without tsconfig.json is a tool error", () => {
     const p = join(dir, "no-config");
     mkdirSync(p);
