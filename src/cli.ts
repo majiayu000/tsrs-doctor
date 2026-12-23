@@ -225,6 +225,8 @@ function positiveInt(v: string | undefined, def: number, flag: string): number {
 }
 
 function quoteHintArgument(value: string): string {
+  // The CLI would read a leading dash as an option.
+  if (value.startsWith("-")) value = `./${value}`;
   if (/^[a-zA-Z0-9_./:-]+$/.test(value) || process.platform === "win32") return value;
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
