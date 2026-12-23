@@ -1,7 +1,7 @@
 // End-to-end: run the CLI against small fixture projects with the bundled tsrs and tsgo.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -80,6 +80,15 @@ describe("cli", () => {
     expect(mdText).toContain("Project settings and compiler arguments control incremental caching.");
     expect(mdText).not.toContain("no incremental cache");
     expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-(?:[\d.]+%C3%97%20(?:faster|slower)|same%20speed)/);
+  });
+
+  test("comparison stays no-emit when passthrough requests emission", () => {
+    const p = project("no-emit-passthrough", { "a.ts": "export const value = 1;\n" });
+    for (const args of [[], ["--noEmit", "false"], ["--NOEMIT", "false"]]) {
+      const r = run([p, "--runs", "1", "--", ...args]);
+      expect(r.code).toBe(0);
+      expect(existsSync(join(p, "src", "a.js"))).toBe(false);
+    }
   });
 
   test("pretty passthrough cannot turn source excerpts into diagnostics", () => {
