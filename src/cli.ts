@@ -79,7 +79,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     warnings.push(`tsrs ports TypeScript ${portedVersion} but the baseline is ${baselineVersion}; some differences may come from TypeScript itself.`);
   }
 
-  const args = ["-p", tsconfig, "--noEmit", "--pretty", "false", ...passthrough];
+  // Diagnostics must remain line-oriented even if user compiler arguments request pretty output.
+  const args = ["-p", tsconfig, "--noEmit", ...passthrough, "--pretty", "false"];
   const results: { baseline: RunResult[]; tsrs: RunResult[] } = { baseline: [], tsrs: [] };
   for (let i = 0; i < runs; i++) {
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
