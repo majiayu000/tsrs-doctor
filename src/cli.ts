@@ -87,6 +87,12 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   // Enforce the selected project even when a response file in passthrough
   // contains -p, and keep the comparison no-emit and line-oriented.
   const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false"];
+  // A file-list-only run does not type-check, and the listed paths would be
+  // misclassified as diagnostics. This command-line option may also be set
+  // inside a response file. Override it after any such argument.
+  if (passthrough.some((arg) => /^--?listFilesOnly(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
+    args.push("--listFilesOnly", "false");
+  }
   const results: { baseline: RunResult[]; tsrs: RunResult[] } = { baseline: [], tsrs: [] };
   for (let i = 0; i < runs; i++) {
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
