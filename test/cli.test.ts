@@ -82,6 +82,17 @@ describe("cli", () => {
     expect(mdText).toMatch(/img\.shields\.io\/badge\/tsrs-(?:[\d.]+%C3%97%20(?:faster|slower)|same%20speed)/);
   });
 
+  test("pretty passthrough cannot turn source excerpts into diagnostics", () => {
+    const p = project("pretty-passthrough", { "a.ts": 'const x: number = "s";\n' });
+    const json = join(p, "report.json");
+    for (const args of [[], ["--pretty", "true"], ["--Pretty", "true"], ["--pretty", "false"]]) {
+      const r = run([p, "--runs", "1", "--json", json, "--", ...args]);
+      expect(r.code).toBe(0);
+      const report = JSON.parse(readFileSync(json, "utf8"));
+      expect(report.diagnostics).toMatchObject({ baselineCount: 1, tsrsCount: 1, same: 1, missing: [], extra: [], changed: [] });
+    }
+  });
+
   for (const option of ["json", "md"]) {
     test(`reports a missing --${option} output directory without a stack trace`, () => {
       const p = project(`output-error-${option}`, { "a.ts": "export {};" });
