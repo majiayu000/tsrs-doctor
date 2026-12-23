@@ -50,7 +50,7 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 
 ## 4. 运行与测量
 
-- 两个编译器都用 `cwd = dir`，参数 `-p <tsconfig> --noEmit`，再加 `--` 后面的透传参数，最后强制 `--pretty false`，保证诊断可以按行解析。
+- 两个编译器都用 `cwd = dir`，参数 `-p <tsconfig>`，再加 `--` 后面的透传参数，最后强制 `--noEmit --pretty false`，保证不生成编译产物且诊断可以按行解析。
 - **计时**：交替运行 A、B、A、B…，各 `--runs` 次，避免热身和系统抖动只落在一边。每次都是全新进程，不带增量缓存。墙钟时间用 `performance.now()` 从 spawn 量到退出；CPU 用 rusage 的 user+sys；内存用 rusage 的 `maxRSS`。报告给中位数和 min–max，加速比 = 参照中位数 / tsrs 中位数。
 - **线程数**：默认各用各的（tsgo 4 个 checker，tsrs 每核一个），这就是用户换过去以后实际得到的效果；报告里写明。要比同线程，透传 `-- --checkers 4`。
 - **Go 模式复跑**：如果默认模式下诊断有差异，再用 `--checkerAssignment go --noLazyMembers --checkers 4` 跑一次 tsrs（上游说这是最接近的对比方式），用来给差异分类（见 §5）。这一次不计入性能数据。
