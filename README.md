@@ -65,7 +65,7 @@ tsrs-doctor handles all four.
 
 1. **Finds both compilers.** It uses the project's own `tsrs` and `typescript@7` / `@typescript/native-preview` when they are installed. Otherwise it falls back to the pair it bundles: tsrs 0.18.0 and the exact TypeScript 7.1 nightly that tsrs ports. It always runs the native binaries directly.
 2. **Times them fairly.** Runs alternate between the two compilers (`--runs`, default 3), each in a fresh process with `--noEmit` enforced after compiler passthrough arguments. Project settings and compiler arguments still control incremental caching. It reports the median and range of wall time, CPU time and peak RSS.
-3. **Aligns diagnostics by file, line and error code**, so output order doesn't matter. Doctor forces plain compiler output (`--pretty false`) after the passthrough arguments so diagnostic parsing is consistent. Each difference is classified as missing in tsrs, extra in tsrs, or a change in column, category or text. Differences can also be tagged:
+3. **Aligns diagnostics by file, line and error code**, so output order doesn't matter. Doctor forces plain compiler output (`--pretty false`) after the passthrough arguments so diagnostic parsing is consistent. When multiple timed runs are requested, Doctor reports the first differing pair of runs (or the first pair if all match). Each difference is classified as missing in tsrs, extra in tsrs, or a change in column, category or text. Differences can also be tagged:
    - *baseline unstable*: tsgo itself didn't agree across runs.
    - *gone in Go mode*: tsrs re-run with `--checkerAssignment go --noLazyMembers --checkers 4` no longer differs.
 
