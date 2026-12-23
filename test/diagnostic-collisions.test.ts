@@ -53,3 +53,36 @@ test("Go mode indexes changes directly without projection arrays", () => {
   expect(gone(extra, "extra")).toBe(false);
   expect(gone({ ...missing, line: 1 }, "changed")).toBe(true);
 });
+
+test("large same-location groups keep all unpaired diagnostics", () => {
+  const common = diagnostic("common");
+  const other = diagnostic("other");
+  const count = 1_000_000;
+  const repeated = Array<Diagnostic>(count).fill(other);
+  // Identical source locations are common in generated one-line files.
+  // Preserve the original references and multiplicities, even for a group
+  // larger than the runtime's maximum function argument count.
+  const missing = alignDiagnostics(repeated, []);
+  expect(missing.missing.length).toBe(count);
+  expect(missing.missing[0]).toBe(other);
+  expect(missing.missing.at(-1)).toBe(other);
+  expect(missing.extra.length).toBe(0);
+
+  const extra = alignDiagnostics([], repeated);
+  expect(extra.extra.length).toBe(count);
+  expect(extra.extra[0]).toBe(other);
+  expect(extra.extra.at(-1)).toBe(other);
+  expect(extra.missing.length).toBe(0);
+
+  // Exercise the remaining unmatched tail of a mixed group as well.
+  const mixed = alignDiagnostics([common, ...repeated], [common]);
+  expect(mixed.same).toBe(1);
+  expect(mixed.missing.length).toBe(count);
+  expect(mixed.missing[0]).toBe(other);
+  expect(mixed.missing.at(-1)).toBe(other);
+  const reverse = alignDiagnostics([common], [common, ...repeated]);
+  expect(reverse.same).toBe(1);
+  expect(reverse.extra.length).toBe(count);
+  expect(reverse.extra[0]).toBe(other);
+  expect(reverse.extra.at(-1)).toBe(other);
+});
