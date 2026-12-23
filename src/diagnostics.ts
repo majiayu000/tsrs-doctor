@@ -113,11 +113,11 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
   const result: Alignment = { same: 0, missing: [], extra: [], changed: [] };
   for (const { b, t } of groups.values()) {
     if (!b.length) {
-      result.extra.push(...t);
+      for (const d of t) result.extra.push(d);
       continue;
     }
     if (!t.length) {
-      result.missing.push(...b);
+      for (const d of b) result.missing.push(d);
       continue;
     }
     if (b.length === 1 && t.length === 1) {
@@ -146,8 +146,10 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
     const rest = t.filter((_, i) => !matched.has(i));
     const n = Math.min(unmatched.length, rest.length);
     for (let i = 0; i < n; i++) result.changed.push({ baseline: unmatched[i]!, tsrs: rest[i]! });
-    result.missing.push(...unmatched.slice(n));
-    result.extra.push(...rest.slice(n));
+    // Avoid spreading arbitrarily large groups into function arguments.
+    // Append the unmatched tails without allocating intermediate slices.
+    for (let i = n; i < unmatched.length; i++) result.missing.push(unmatched[i]!);
+    for (let i = n; i < rest.length; i++) result.extra.push(rest[i]!);
   }
   const byPos = (a: Diagnostic, b: Diagnostic) =>
     a.file.localeCompare(b.file) || a.line - b.line || a.col - b.col || a.code - b.code;
