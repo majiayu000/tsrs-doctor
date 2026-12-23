@@ -56,6 +56,11 @@ async function compare(dir: string, values: Record<string, string | boolean | un
       sameReportDestination(values.json, values.md)) {
     throw new DoctorError("--json and --md must use different output paths");
   }
+  // The native compilers accept a later -p/--project and silently replace
+  // this tool's validated config, leaving the report pointed at the wrong project.
+  if (passthrough.some((arg) => /^--?(?:p|project)(?:=|$)/i.test(arg))) {
+    throw new DoctorError("choose the project with -p/--project before --, not in compiler passthrough arguments");
+  }
   const projectDir = resolve(dir);
   const project = (values.project as string | undefined) ?? "tsconfig.json";
   const projectPath = resolve(projectDir, project);
@@ -79,8 +84,9 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     warnings.push(`tsrs ports TypeScript ${portedVersion} but the baseline is ${baselineVersion}; some differences may come from TypeScript itself.`);
   }
 
-  // Keep the comparison no-emit and line-oriented even if passthrough requests otherwise.
-  const args = ["-p", tsconfig, ...passthrough, "--noEmit", "--pretty", "false"];
+  // Enforce the selected project even when a response file in passthrough
+  // contains -p, and keep the comparison no-emit and line-oriented.
+  const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false"];
   const results: { baseline: RunResult[]; tsrs: RunResult[] } = { baseline: [], tsrs: [] };
   for (let i = 0; i < runs; i++) {
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
