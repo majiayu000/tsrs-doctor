@@ -79,9 +79,12 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
     throw new DoctorError(`${binary} --version printed "${version}", which is not tsrs.`);
   }
 
-  mkdirSync(join(root, TSDK_DIR), { recursive: true });
   const backupPath = join(root, BACKUP);
-  if (existsSync(backupPath)) {
+  const backupExists = existsSync(backupPath);
+  // Never edit settings around a backup that cannot support a later undo.
+  if (backupExists) readUndoBackup(backupPath);
+  mkdirSync(join(root, TSDK_DIR), { recursive: true });
+  if (backupExists) {
     log(`Backup already present at ${BACKUP}; keeping the original one.`);
   } else {
     const previous: Record<string, unknown> = {};
@@ -130,9 +133,7 @@ function isUndoBackup(value: unknown): value is Backup {
     value.previous !== null && !Array.isArray(value.previous);
 }
 
-export function undoVscode(root: string, log: (s: string) => void = console.log): void {
-  const backupPath = join(root, BACKUP);
-  if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
+function readUndoBackup(backupPath: string): Backup {
   let backupText: string;
   try {
     backupText = readFileSync(backupPath, "utf8");
@@ -151,6 +152,13 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
   if (!isUndoBackup(backup)) {
     throw new DoctorError(`${backupPath} has an invalid undo backup structure; fix it before undoing.`);
   }
+  return backup;
+}
+
+export function undoVscode(root: string, log: (s: string) => void = console.log): void {
+  const backupPath = join(root, BACKUP);
+  if (!existsSync(backupPath)) throw new DoctorError(`No ${BACKUP} in ${root}; nothing to undo.`);
+  const backup = readUndoBackup(backupPath);
   const settingsPath = join(root, SETTINGS);
 
   if (existsSync(settingsPath)) {
