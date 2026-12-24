@@ -255,6 +255,39 @@ function quoteHintArgument(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
+// Resolve only explicit local extends paths for this preflight heuristic.
+type IncludeState = "nonempty" | "empty" | "absent" | "unknown";
+function inheritedInclude(
+  config: Record<string, unknown>, path: string, seen: Set<string>,
+): IncludeState {
+  if (config.include !== undefined) {
+    return Array.isArray(config.include) ? (config.include.length ? "nonempty" : "empty") : "unknown";
+  }
+  if (config.extends === undefined) return "absent";
+  if (seen.has(path) || seen.size >= 64) return "unknown";
+  const next = new Set(seen).add(path);
+  const bases = Array.isArray(config.extends) ? config.extends : [config.extends];
+  // In an extends array, later bases override earlier selectors.
+  for (let i = bases.length - 1; i >= 0; i--) {
+    const base = bases[i];
+    if (typeof base !== "string" || !(isAbsolute(base) || /^\.\.?[\\/]/.test(base))) return "unknown";
+    const local = resolve(dirname(path), base);
+    let file = local;
+    try {
+      if (!existsSync(file)) file += ".json";
+      if (!statSync(file).isFile()) return "unknown";
+      const errors: ParseError[] = [];
+      const parsed = parseJsonc(readFileSync(file, "utf8").replace(/^\uFEFF/, ""), errors, { allowTrailingComma: true });
+      if (errors.length || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "unknown";
+      const state = inheritedInclude(parsed, file, next);
+      if (state !== "absent") return state;
+    } catch {
+      return "unknown";
+    }
+  }
+  return "absent";
+}
+
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
@@ -274,6 +307,10 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
   if (!Array.isArray(config.references) || hasIncludes) return;
   const explicitEmptyFiles = Array.isArray(config.files) && config.files.length === 0;
+  // Local inherited include selectors can keep sources in a files: [] config.
+  // Do not treat unresolved/package configs as positive evidence of sources.
+  if (explicitEmptyFiles && config.include === undefined &&
+      inheritedInclude(config, tsconfigPath, new Set()) === "nonempty") return;
   // Without extends or files, an explicit empty include disables the default **/*.
   const noImplicitFiles = config.files === undefined && config.extends === undefined &&
     Array.isArray(config.include) && config.include.length === 0 && config.references.length > 0;

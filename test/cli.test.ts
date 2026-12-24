@@ -469,3 +469,55 @@ test.skipIf(process.platform === "win32")("nonzero compile with empty stdout can
     }]);
   }
 });
+
+test("an explicit empty files list does not erase inherited includes", () => {
+  const p = project("solution-inherited-include", { "a.ts": 'export const x: number = "s";\n' });
+  const config = join(p, "tsconfig.json");
+  writeFileSync(join(p, "base.json"), readFileSync(config));
+  mkdirSync(join(p, "lib"));
+  writeFileSync(join(p, "lib", "tsconfig.json"), JSON.stringify({ compilerOptions: { composite: true, types: [] }, files: ["a.ts"] }));
+  writeFileSync(join(p, "lib", "a.ts"), "export {};\n");
+  const child = { extends: "./base.json", files: [], references: [{ path: "./lib" }] };
+  writeFileSync(config, JSON.stringify(child));
+  const json = join(p, "report.json");
+  const result = run([p, "--runs", "1", "--json", json]);
+  expect(result.code).toBe(0);
+  const report = JSON.parse(readFileSync(json, "utf8"));
+  expect(report.diagnostics).toMatchObject({ baselineCount: 1, tsrsCount: 1, same: 1 });
+
+  // Explicitly overriding both selectors still makes this a known solution.
+  writeFileSync(config, JSON.stringify({ ...child, include: [] }));
+  const solution = run([p, "--runs", "1"]);
+  expect(solution.code).toBe(2);
+  expect(solution.err).toContain("only lists project references");
+  expect(solution.err).toContain("-p lib");
+
+  // A base carrying only compiler options does not supply source files.
+  const original = JSON.parse(readFileSync(join(p, "base.json"), "utf8"));
+  for (const base of [{ compilerOptions: original.compilerOptions }, { ...original, include: [] }]) {
+    writeFileSync(join(p, "base.json"), JSON.stringify(base));
+    writeFileSync(config, JSON.stringify(child));
+    const empty = run([p, "--runs", "1"]);
+    expect(empty.code).toBe(2);
+    expect(empty.err).toContain("only lists project references");
+  }
+
+  // Chained and array extends honor the last actual selector.
+  writeFileSync(join(p, "base.json"), JSON.stringify(original));
+  writeFileSync(join(p, "options.json"), '{ "compilerOptions": { "strict": true } }');
+  writeFileSync(join(p, "chain.json"), '{ "extends": "./base" }');
+  for (const extendsValue of ["./chain", ["./base", "./options"]]) {
+    writeFileSync(config, JSON.stringify({ ...child, extends: extendsValue }));
+    expect(run([p, "--runs", "1"]).code).toBe(0);
+  }
+  writeFileSync(join(p, "empty.json"), '{ "include": [] }');
+  writeFileSync(config, JSON.stringify({ ...child, extends: ["./base", "./empty"] }));
+  expect(run([p, "--runs", "1"]).err).toContain("only lists project references");
+
+  writeFileSync(join(p, "cycle.json"), '{ "extends": "./cycle" }');
+  writeFileSync(join(p, "broken.json"), '{ "include": [ }');
+  for (const extendsValue of ["./missing", "./cycle", "./broken", "unresolved-package", ["./base", "./missing"]]) {
+    writeFileSync(config, JSON.stringify({ ...child, extends: extendsValue }));
+    expect(run([p, "--runs", "1"]).err).toContain("only lists project references");
+  }
+});
