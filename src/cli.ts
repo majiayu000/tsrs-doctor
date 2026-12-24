@@ -96,6 +96,11 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (passthrough.some((arg) => /^--?listFilesOnly(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
     args.push("--listFilesOnly", "false");
   }
+  // These command modes print metadata or (for --init) write a new config
+  // instead of checking the selected project. Response files can hide them.
+  if (passthrough.some((arg) => /^--?(?:h|help|\?|v|version|all|showConfig|init)(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
+    args.push("--help", "false", "--all", "false", "--version", "false", "--showConfig", "false", "--init", "false");
+  }
   // Type checking is required for a diagnostics comparison, including when
   // noCheck was inherited or supplied in a response file. TS versions before
   // 5.6 do not recognize this option, so keep legacy and unknown baselines compatible.
