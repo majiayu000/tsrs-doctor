@@ -66,7 +66,7 @@ test("a response file cannot replace Doctor's selected project but retains other
     expect(report).toMatchObject({
       tsconfig: "tsconfig.json", diagnostics: { baselineCount: 1, tsrsCount: 1, same: 1 },
     });
-    expect(report.args).toEqual(["@response.rsp", "-p", "tsconfig.json", "--noEmit", "--pretty", "false"]);
+    expect(report.args).toEqual(["@response.rsp", "-p", "tsconfig.json", "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false", "--listFilesOnly", "false", "--noCheck", "false"]);
     expect(existsSync(join(root, "selected.js"))).toBe(false);
     expect(existsSync(join(root, "alternate.js"))).toBe(false);
   } finally {
