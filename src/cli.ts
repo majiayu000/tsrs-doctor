@@ -86,7 +86,9 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   // Enforce the selected project even when a response file in passthrough
   // contains -p, and keep the comparison no-emit and line-oriented.
-  const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false"];
+  // Compiler timing/statistics are not type diagnostics. Override even when
+  // enabled through an inherited tsconfig; Doctor measures time and RSS itself.
+  const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false"];
   // A file-list-only run does not type-check, and the listed paths would be
   // misclassified as diagnostics. This command-line option may also be set
   // inside a response file. Override it after any such argument.
