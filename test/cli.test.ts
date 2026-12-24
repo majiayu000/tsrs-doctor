@@ -41,10 +41,10 @@ describe("cli", () => {
     const markdown = readFileSync(md, "utf8");
     expect(r.out).toContain("args: -p 'demo tsconfig|variant.json' --noEmit --pretty false");
     expect(markdown).toContain("| project | `demo tsconfig\\|variant.json` |");
-    expect(markdown).toContain("| command | `<compiler> -p 'demo tsconfig\\|variant.json' --noEmit --pretty false --diagnostics false --extendedDiagnostics false --listFiles false --explainFiles false` |");
+    expect(markdown).toContain("| command | `<compiler> -p 'demo tsconfig\\|variant.json' --noEmit --pretty false --diagnostics false --extendedDiagnostics false --listFiles false --explainFiles false --noCheck false` |");
     const report = JSON.parse(readFileSync(json, "utf8"));
     expect(report.tsconfig).toBe(config);
-    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false"]);
+    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false", "--noCheck", "false"]);
   });
 
   test("Markdown report keeps backticks in the project path and command code spans", () => {
@@ -57,10 +57,10 @@ describe("cli", () => {
     expect(r.code).toBe(0);
     const markdown = readFileSync(md, "utf8");
     expect(markdown).toContain("| project | ``` `demo ``variant.json ``` |");
-    expect(markdown).toContain("| command | ```<compiler> -p '`demo ``variant.json' --noEmit --pretty false --diagnostics false --extendedDiagnostics false --listFiles false --explainFiles false``` |");
+    expect(markdown).toContain("| command | ```<compiler> -p '`demo ``variant.json' --noEmit --pretty false --diagnostics false --extendedDiagnostics false --listFiles false --explainFiles false --noCheck false``` |");
     const report = JSON.parse(readFileSync(json, "utf8"));
     expect(report.tsconfig).toBe(config);
-    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false"]);
+    expect(report.args).toEqual(["-p", config, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false", "--noCheck", "false"]);
   });
 
   test("identical diagnostics exit 0 and write JSON and Markdown", () => {

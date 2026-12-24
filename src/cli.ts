@@ -96,6 +96,14 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (passthrough.some((arg) => /^--?listFilesOnly(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
     args.push("--listFilesOnly", "false");
   }
+  // Type checking is required for a diagnostics comparison, including when
+  // noCheck was inherited or supplied in a response file. TS versions before
+  // 5.6 do not recognize this option, so keep legacy and unknown baselines compatible.
+  const [baselineMajor, baselineMinor] = baselineVersion?.split(".").map(Number) ?? [];
+  if (baselineMajor !== undefined &&
+      (baselineMajor > 5 || (baselineMajor === 5 && baselineMinor !== undefined && baselineMinor >= 6))) {
+    args.push("--noCheck", "false");
+  }
   const results: { baseline: RunResult[]; tsrs: RunResult[] } = { baseline: [], tsrs: [] };
   for (let i = 0; i < runs; i++) {
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
