@@ -120,13 +120,30 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   const parse = (r: RunResult) => parseDiagnostics(r.stdout, projectDir);
   const baseRuns = results.baseline.map(parse);
-  const tsrsDiags = parse(results.tsrs[0]!);
-  const align = alignDiagnostics(baseRuns[0]!, tsrsDiags);
+  let selectedRun = 0;
+  let tsrsDiags = parse(results.tsrs[0]!);
+  let align = alignDiagnostics(baseRuns[0]!, tsrsDiags);
   const unstable = unstableKeys(baseRuns);
+  const timedRunsSucceeded = crashes.length === 0;
+  // An identical first pair does not establish parity when a later
+  // compilation reports a different set. Keep the first differing pair
+  // (not a union of diagnostics from different runs), so counts, instability
+  // tags and the Go-mode comparison all refer to the same sample.
+  if (timedRunsSucceeded && !hasDifferences(align)) {
+    for (let i = 1; i < runs; i++) {
+      const later = parse(results.tsrs[i]!);
+      const comparison = alignDiagnostics(baseRuns[i]!, later);
+      if (!hasDifferences(comparison)) continue;
+      selectedRun = i;
+      tsrsDiags = later;
+      align = comparison;
+      warnings.push(`Diagnostic comparison uses timed run ${i + 1} of ${runs} (first differing pair).`);
+      break;
+    }
+  }
 
   let goModeArgs: string[] | null = null;
   let gone: ((d: Diagnostic, side: Side) => boolean) | null = null;
-  const timedRunsSucceeded = crashes.length === 0;
   if (hasDifferences(align) && timedRunsSucceeded) {
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
@@ -135,7 +152,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
-      gone = goneInGoMode(alignDiagnostics(baseRuns[0]!, parse(goRun)));
+      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)));
     }
   }
 
@@ -174,7 +191,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     crashes,
     perf,
     diagnostics: {
-      baselineCount: baseRuns[0]!.length,
+      baselineCount: baseRuns[selectedRun]!.length,
       tsrsCount: tsrsDiags.length,
       same: align.same,
       missing: align.missing.map((d) => entry(d, "missing")),
