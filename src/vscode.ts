@@ -152,6 +152,14 @@ function readUndoBackup(backupPath: string): Backup {
   if (!isUndoBackup(backup)) {
     throw new DoctorError(`${backupPath} has an invalid undo backup structure; fix it before undoing.`);
   }
+  // JSON.parse keeps the last value of a repeated key. A contradictory
+  // backup can otherwise silently restore the wrong setting or remove it.
+  const rootDuplicate = duplicateSetting(backupText, ["settingsExisted", "previous"]);
+  const previousDuplicate = duplicateSetting(backupText, Object.keys(SETTINGS_TO_WRITE), "previous");
+  const duplicate = rootDuplicate ?? (previousDuplicate && `previous.${previousDuplicate}`);
+  if (duplicate) {
+    throw new DoctorError(`${backupPath} has duplicate "${duplicate}" backup keys; fix it before continuing.`);
+  }
   return backup;
 }
 
