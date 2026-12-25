@@ -312,8 +312,14 @@ function inheritedSelector(
     const local = resolve(dirname(path), base);
     let file = local;
     try {
-      if (!existsSync(file)) file += ".json";
-      if (!statSync(file).isFile()) return "unknown";
+      const entry = statSync(file, { throwIfNoEntry: false });
+      if (!entry?.isFile()) {
+        // TypeScript tries the .json suffix when the local name is not a file
+        // (including directories), but not when .json was specified explicitly.
+        if (file.endsWith(".json") || (entry && !entry.isDirectory())) return "unknown";
+        file += ".json";
+        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return "unknown";
+      }
       const errors: ParseError[] = [];
       const parsed = parseJsonc(readFileSync(file, "utf8").replace(/^\uFEFF/, ""), errors, { allowTrailingComma: true });
       if (errors.length || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "unknown";
