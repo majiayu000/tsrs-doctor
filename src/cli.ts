@@ -296,6 +296,7 @@ function quoteHintArgument(value: string): string {
 type SelectorState = "nonempty" | "empty" | "absent" | "unknown";
 function inheritedSelector(
   config: Record<string, unknown>, path: string, seen: Set<string>, key: "files" | "include",
+  absent = new Set<string>(),
 ): SelectorState {
   const selector = config[key];
   if (selector !== undefined) {
@@ -303,6 +304,11 @@ function inheritedSelector(
   }
   if (config.extends === undefined) return "absent";
   if (seen.has(path) || seen.size >= 64) return "unknown";
+  // An absent result proves the traversed subtree had no selector or
+  // unresolved/cyclic edge. Cache only that result, and keep the depth
+  // budget in the key so a shallow lookup cannot mask a deeper cutoff.
+  const memoKey = `${seen.size}:${path}`;
+  if (absent.has(memoKey)) return "absent";
   const next = new Set(seen).add(path);
   const bases = Array.isArray(config.extends) ? config.extends : [config.extends];
   // In an extends array, later bases override earlier selectors.
@@ -323,12 +329,13 @@ function inheritedSelector(
       const errors: ParseError[] = [];
       const parsed = parseJsonc(readFileSync(file, "utf8").replace(/^\uFEFF/, ""), errors, { allowTrailingComma: true });
       if (errors.length || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "unknown";
-      const state = inheritedSelector(parsed, file, next, key);
+      const state = inheritedSelector(parsed, file, next, key, absent);
       if (state !== "absent") return state;
     } catch {
       return "unknown";
     }
   }
+  absent.add(memoKey);
   return "absent";
 }
 
