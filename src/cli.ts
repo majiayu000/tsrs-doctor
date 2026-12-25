@@ -96,6 +96,12 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (passthrough.some((arg) => /^--?listFilesOnly(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
     args.push("--listFilesOnly", "false");
   }
+  // Watch mode is not a one-shot compiler run: it can block until timeout
+  // and emits watch status lines instead of a plain diagnostic stream.
+  // Response files can also enable watch, so override it after their options.
+  if (passthrough.some((arg) => /^--?(?:w|watch)(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
+    args.push("--watch", "false");
+  }
   // Type checking is required for a diagnostics comparison, including when
   // noCheck was inherited or supplied in a response file. TS versions before
   // 5.6 do not recognize this option, so keep legacy and unknown baselines compatible.
