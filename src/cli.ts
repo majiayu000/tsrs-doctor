@@ -250,7 +250,21 @@ function crashTail(run: RunResult): string {
 }
 
 function tail(s: string, lines = 20): string {
-  return s.trimEnd().split(/\r\n?|\n/).slice(-lines).join("\n");
+  const trimmed = s.trimEnd();
+  // A crash can emit a large trace; locate the last physical lines before
+  // splitting, rather than materializing an array for the entire output.
+  let start = 0;
+  let remaining = lines;
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const code = trimmed.charCodeAt(i);
+    if (code !== 10 && code !== 13) continue;
+    if (--remaining === 0) {
+      start = i + 1;
+      break;
+    }
+    if (code === 10 && trimmed.charCodeAt(i - 1) === 13) i--;
+  }
+  return trimmed.slice(start).split(/\r\n?|\n/).join("\n");
 }
 
 function positiveInt(v: string | undefined, def: number, flag: string): number {
