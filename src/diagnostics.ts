@@ -47,6 +47,22 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   return out;
 }
 
+/** Parsed diagnostics are read-only throughout a comparison. Reuse exact
+ * output across timed samples, scoped to one working directory. */
+export function createDiagnosticParser(cwd: string): (output: string) => Diagnostic[] {
+  const cache = new Map<string, Diagnostic[]>();
+  return (output) => {
+    let diagnostics = cache.get(output);
+    if (!diagnostics) {
+      diagnostics = parseDiagnostics(output, cwd);
+      // Bound retention when every timed run produces distinct output.
+      if (cache.size === 2) cache.delete(cache.keys().next().value!);
+      cache.set(output, diagnostics);
+    }
+    return diagnostics;
+  };
+}
+
 // Compilers commonly print many consecutive diagnostics for one file.
 // Keep just the last raw spelling, scoped to this invocation.
 function pathNormalizer() {
