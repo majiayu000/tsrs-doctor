@@ -1,6 +1,6 @@
 // Point VS Code's TypeScript 7 extension at the project's own tsrs (oxc-project/tsrs#661), reversibly.
 
-import { applyEdits, createScanner, modify, parse, SyntaxKind, type ParseError } from "jsonc-parser";
+import { applyEdits, createScanner, modify, parse, parseTree, SyntaxKind, type ParseError } from "jsonc-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
@@ -126,6 +126,33 @@ function commentsIn(text: string): string[] {
   return comments;
 }
 
+// jsonc-parser's formatted deletion can consume adjacent comment trivia.
+// Keep its usual output when no comment disappears; otherwise remove just
+// the property and one separating comma, preserving the original trivia.
+function removeSetting(text: string, key: string): string {
+  const edited = applyEdits(text, modify(text, [key], undefined, FORMAT));
+  const before = commentsIn(text);
+  const after = commentsIn(edited);
+  if (before.length === after.length && before.every((comment, i) => comment === after[i])) return edited;
+  const properties = parseTree(text, [], { allowTrailingComma: true })?.children ?? [];
+  const index = properties.findIndex((property) => property.children?.[0]?.value === key);
+  const property = properties[index]!;
+  const end = property.offset + property.length;
+  const scanner = createScanner(text, true);
+  scanner.setPosition(end);
+  let comma = scanner.scan() === SyntaxKind.CommaToken ? scanner.getTokenOffset() : undefined;
+  if (comma === undefined && index > 0) {
+    const previous = properties[index - 1]!;
+    scanner.setPosition(previous.offset + previous.length);
+    if (scanner.scan() === SyntaxKind.CommaToken) comma = scanner.getTokenOffset();
+  }
+  const inner = commentsIn(text.slice(property.offset, end));
+  const replacement = inner.length ? inner.join("\n") + "\n" : "";
+  const edits = [{ offset: property.offset, length: property.length, content: replacement }];
+  if (comma !== undefined) edits.push({ offset: comma, length: 1, content: "" });
+  return applyEdits(text, edits);
+}
+
 function isUndoBackup(value: unknown): value is Backup {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
     "settingsExisted" in value && typeof value.settingsExisted === "boolean" &&
@@ -175,7 +202,9 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
     const originalComments = backup.settingsExisted ? [] : commentsIn(text);
     // Restore only our keys, so edits made after setup survive.
     for (const key of Object.keys(SETTINGS_TO_WRITE)) {
-      text = applyEdits(text, modify(text, [key], key in backup.previous ? backup.previous[key] : undefined, FORMAT));
+      text = key in backup.previous
+        ? applyEdits(text, modify(text, [key], backup.previous[key], FORMAT))
+        : removeSetting(text, key);
     }
     const remaining = parse(text, [], { allowTrailingComma: true }) ?? {};
     const toolCreatedAndEmpty = !backup.settingsExisted && Object.keys(remaining).length === 0;
