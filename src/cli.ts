@@ -273,12 +273,13 @@ function quoteHintArgument(value: string): string {
 }
 
 // Resolve only explicit local extends paths for this preflight heuristic.
-type IncludeState = "nonempty" | "empty" | "absent" | "unknown";
-function inheritedInclude(
-  config: Record<string, unknown>, path: string, seen: Set<string>,
-): IncludeState {
-  if (config.include !== undefined) {
-    return Array.isArray(config.include) ? (config.include.length ? "nonempty" : "empty") : "unknown";
+type SelectorState = "nonempty" | "empty" | "absent" | "unknown";
+function inheritedSelector(
+  config: Record<string, unknown>, path: string, seen: Set<string>, key: "files" | "include",
+): SelectorState {
+  const selector = config[key];
+  if (selector !== undefined) {
+    return Array.isArray(selector) ? (selector.length ? "nonempty" : "empty") : "unknown";
   }
   if (config.extends === undefined) return "absent";
   if (seen.has(path) || seen.size >= 64) return "unknown";
@@ -296,7 +297,7 @@ function inheritedInclude(
       const errors: ParseError[] = [];
       const parsed = parseJsonc(readFileSync(file, "utf8").replace(/^\uFEFF/, ""), errors, { allowTrailingComma: true });
       if (errors.length || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "unknown";
-      const state = inheritedInclude(parsed, file, next);
+      const state = inheritedSelector(parsed, file, next, key);
       if (state !== "absent") return state;
     } catch {
       return "unknown";
@@ -327,11 +328,21 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   // Local inherited include selectors can keep sources in a files: [] config.
   // Do not treat unresolved/package configs as positive evidence of sources.
   if (explicitEmptyFiles && config.include === undefined &&
-      inheritedInclude(config, tsconfigPath, new Set()) === "nonempty") return;
+      inheritedSelector(config, tsconfigPath, new Set(), "include") === "nonempty") return;
   // Without extends or files, an explicit empty include disables the default **/*.
   const noImplicitFiles = config.files === undefined && config.extends === undefined &&
     Array.isArray(config.include) && config.include.length === 0 && config.references.length > 0;
-  if (!explicitEmptyFiles && !noImplicitFiles) return;
+  // Local extends may also supply files/include independently. Reject only
+  // when both effective selectors are known and at least one is explicitly
+  // empty; absent selectors alone imply the compiler's default **/*.
+  const inheritedEmpty = (() => {
+    if (config.files !== undefined || config.extends === undefined || config.references.length === 0) return false;
+    const files = inheritedSelector(config, tsconfigPath, new Set(), "files");
+    const include = inheritedSelector(config, tsconfigPath, new Set(), "include");
+    return (files === "empty" || include === "empty") &&
+      (files === "empty" || files === "absent") && (include === "empty" || include === "absent");
+  })();
+  if (!explicitEmptyFiles && !noImplicitFiles && !inheritedEmpty) return;
   const base = dirname(tsconfig);
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)
