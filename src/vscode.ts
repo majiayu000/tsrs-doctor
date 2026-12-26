@@ -187,6 +187,12 @@ function readUndoBackup(backupPath: string): Backup {
   if (duplicate) {
     throw new DoctorError(`${backupPath} has duplicate "${duplicate}" backup keys; fix it before continuing.`);
   }
+  // Setup records previous managed values only when settings.json existed.
+  // A contradictory backup must not fabricate settings on undo or be reused
+  // by setup. Ignore unrelated metadata for compatibility.
+  if (!backup.settingsExisted && Object.keys(SETTINGS_TO_WRITE).some((key) => Object.hasOwn(backup.previous, key))) {
+    throw new DoctorError(`${backupPath} contains previous settings but settingsExisted is false; fix it before continuing.`);
+  }
   return backup;
 }
 
