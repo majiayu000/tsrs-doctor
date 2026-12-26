@@ -155,7 +155,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   }
 
   let goModeArgs: string[] | null = null;
-  let gone: ((d: Diagnostic, side: Side) => boolean) | null = null;
+  let gone: ReturnType<typeof goneInGoMode> | null = null;
   if (hasDifferences(align) && timedRunsSucceeded) {
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
@@ -164,14 +164,14 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
-      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)));
+      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)), align.changed);
     }
   }
 
-  const entry = (d: Diagnostic, side: Side) => ({
+  const entry = (d: Diagnostic, side: Side, changedTo?: Diagnostic) => ({
     text: formatDiagnostic(d),
     unstableInBaseline: isUnstable(d, unstable),
-    goneInGoMode: gone ? gone(d, side) : null,
+    goneInGoMode: gone ? gone(d, side, changedTo) : null,
   });
 
   const measure = (rs: RunResult[]): Measure => ({
@@ -209,7 +209,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
       missing: align.missing.map((d) => entry(d, "missing")),
       extra: align.extra.map((d) => entry(d, "extra")),
       changed: align.changed.map((c) => ({
-        ...entry(c.baseline, "changed"),
+        ...entry(c.baseline, "changed", c.tsrs),
         text: formatDiagnostic(c.tsrs),
         baselineText: formatDiagnostic(c.baseline),
       })),
