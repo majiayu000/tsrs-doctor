@@ -363,6 +363,11 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   }
   const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
   if (!Array.isArray(config.references) || hasIncludes) return;
+  // Without extends, an empty reference list does not suppress the
+  // compiler's TS18002 empty-files diagnostic. Let both compilers report it.
+  // Keep the preflight for extending configurations: the compilers may
+  // otherwise accept an inherited zero-file config without diagnostics.
+  if (config.references.length === 0 && config.extends === undefined) return;
   const explicitEmptyFiles = Array.isArray(config.files) && config.files.length === 0;
   // Local inherited include selectors can keep sources in a files: [] config.
   // Do not treat unresolved/package configs as positive evidence of sources.
