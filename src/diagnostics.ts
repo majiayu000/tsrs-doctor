@@ -232,7 +232,10 @@ export function isUnstable(d: Diagnostic, unstable: Set<string>): boolean {
 export type Side = "missing" | "extra" | "changed";
 
 /** Classify each default-mode occurrence once, as the report walks the differences. */
-export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side, changedTo?: Diagnostic) => boolean {
+export function goneInGoMode(
+  goAlign: Alignment,
+  defaultChanges: Changed[] = [],
+): (d: Diagnostic, side: Side, changedTo?: Diagnostic) => boolean {
   const baselineLeft = new Map<string, number>();
   const tsrsLeft = new Map<string, number>();
   const increment = (counts: Map<string, number>, key: string) => {
@@ -244,6 +247,13 @@ export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side, ch
     counts.set(key, count - 1);
     return true;
   };
+  // Reserve exact pairs before walking the report. Otherwise an earlier
+  // A → X (or missing A) can take A from a surviving A → Y.
+  const pairKey = (before: Diagnostic, after: Diagnostic) => JSON.stringify([exactKey(before), withinGroupKey(after)]);
+  const wanted = new Map<string, number>();
+  const retained = new Map<string, number>();
+  for (const { baseline, tsrs } of defaultChanges) increment(wanted, pairKey(baseline, tsrs));
+
   const groupsLeft = new Set<string>();
   for (const d of goAlign.missing) {
     increment(baselineLeft, exactKey(d));
@@ -254,14 +264,20 @@ export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side, ch
     groupsLeft.add(diagKey(d));
   }
   for (const { baseline, tsrs } of goAlign.changed) {
-    increment(baselineLeft, exactKey(baseline));
-    increment(tsrsLeft, exactKey(tsrs));
     groupsLeft.add(diagKey(baseline));
+    const key = pairKey(baseline, tsrs);
+    if (consume(wanted, key)) {
+      increment(retained, key);
+    } else {
+      increment(baselineLeft, exactKey(baseline));
+      increment(tsrsLeft, exactKey(tsrs));
+    }
   }
   return (d, side, changedTo) => {
     if (side === "missing") return !consume(baselineLeft, exactKey(d));
     if (side === "extra") return !consume(tsrsLeft, exactKey(d));
     if (changedTo) {
+      if (consume(retained, pairKey(d, changedTo))) return false;
       // A location may contain several changed diagnostics. A default pair
       // is fully recovered only when neither exact side still differs. Consume
       // both sides (even when the first persists) to retain multiplicity.

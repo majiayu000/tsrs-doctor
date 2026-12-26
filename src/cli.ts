@@ -164,7 +164,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
-      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)));
+      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)), align.changed);
     }
   }
 
