@@ -232,7 +232,7 @@ export function isUnstable(d: Diagnostic, unstable: Set<string>): boolean {
 export type Side = "missing" | "extra" | "changed";
 
 /** Classify each default-mode occurrence once, as the report walks the differences. */
-export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) => boolean {
+export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side, changedTo?: Diagnostic) => boolean {
   const baselineLeft = new Map<string, number>();
   const tsrsLeft = new Map<string, number>();
   const increment = (counts: Map<string, number>, key: string) => {
@@ -258,9 +258,18 @@ export function goneInGoMode(goAlign: Alignment): (d: Diagnostic, side: Side) =>
     increment(tsrsLeft, exactKey(tsrs));
     groupsLeft.add(diagKey(baseline));
   }
-  return (d, side) => {
+  return (d, side, changedTo) => {
     if (side === "missing") return !consume(baselineLeft, exactKey(d));
     if (side === "extra") return !consume(tsrsLeft, exactKey(d));
+    if (changedTo) {
+      // A location may contain several changed diagnostics. A default pair
+      // is fully recovered only when neither exact side still differs. Consume
+      // both sides (even when the first persists) to retain multiplicity.
+      const baselineStillDiffers = consume(baselineLeft, exactKey(d));
+      const tsrsStillDiffers = consume(tsrsLeft, exactKey(changedTo));
+      return !baselineStillDiffers && !tsrsStillDiffers;
+    }
+    // Without the changed-to occurrence only the group-level answer is known.
     return !groupsLeft.has(diagKey(d));
   };
 }
