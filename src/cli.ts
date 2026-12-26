@@ -11,7 +11,7 @@ import {
   goneInGoMode,
   hasDifferences,
   isUnstable,
-  parseDiagnostics,
+  createDiagnosticParser,
   unstableKeys,
   type Diagnostic,
   type Side,
@@ -129,7 +129,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (bad) crashes.push({ compiler: c.name, reason: bad[1]!, stderrTail: crashTail(bad[0]) });
   }
 
-  const parse = (r: RunResult) => parseDiagnostics(r.stdout, projectDir);
+  const parseOutput = createDiagnosticParser(projectDir);
+  const parse = (r: RunResult) => parseOutput(r.stdout);
   const baseRuns = results.baseline.map(parse);
   let selectedRun = 0;
   let tsrsDiags = parse(results.tsrs[0]!);
