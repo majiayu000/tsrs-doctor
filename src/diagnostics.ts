@@ -20,8 +20,17 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
   const normalizePath = pathNormalizer();
   const out: Diagnostic[] = [];
   const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
-  for (const raw of output.split(/\r\n?|\n/)) {
-    const line = raw.trimEnd();
+  // Consume one physical line at a time. Keeping the next CR and LF
+  // positions separately avoids repeatedly searching the same long suffix.
+  let start = 0;
+  let cr = output.indexOf("\r");
+  let lf = output.indexOf("\n");
+  while (start < output.length) {
+    const end = Math.min(cr < 0 ? output.length : cr, lf < 0 ? output.length : lf);
+    const line = output.slice(start, end).trimEnd();
+    start = end + (end === cr && lf === cr + 1 ? 2 : 1);
+    if (cr >= 0 && cr < start) cr = output.indexOf("\r", start);
+    if (lf >= 0 && lf < start) lf = output.indexOf("\n", start);
     if (line === "") continue;
     // A relative file name can start with whitespace. Match full headers before continuations.
     let m = FILE_RE.exec(line);
