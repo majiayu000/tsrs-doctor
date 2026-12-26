@@ -17,9 +17,8 @@ const FILE_RE = /^([^\r\n]+?)\((\d+),(\d+)\): (error|warning|message|suggestion)
 const GLOBAL_RE = /^(error|warning|message|suggestion) TS(\d+):(?: ([^\r\n]*))?$/;
 
 export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
-  const normalizePath = pathNormalizer();
+  const normalizePath = pathNormalizer(cwd);
   const out: Diagnostic[] = [];
-  const prefix = cwd ? normalizePath(cwd).replace(/\/?$/, "/") : undefined;
   // Consume one physical line at a time. Keeping the next CR and LF
   // positions separately avoids repeatedly searching the same long suffix.
   let start = 0;
@@ -35,8 +34,7 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
     // A relative file name can start with whitespace. Match full headers before continuations.
     let m = FILE_RE.exec(line);
     if (m) {
-      let file = normalizePath(m[1]!);
-      if (prefix && file.startsWith(prefix)) file = file.slice(prefix.length);
+      const file = normalizePath(m[1]!);
       out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6] ?? "" });
       continue;
     }
@@ -74,12 +72,21 @@ export function createDiagnosticParser(cwd: string): (output: string) => Diagnos
 
 // Compilers commonly print many consecutive diagnostics for one file.
 // Keep just the last raw spelling, scoped to this invocation.
-function pathNormalizer() {
+function pathNormalizer(cwd?: string) {
+  const prefix = cwd ? normalizeLexicalPath(cwd).replace(/\/?$/, "/") : undefined;
+  const absoluteCwd = prefix !== undefined && (posix.isAbsolute(prefix) || /^[A-Za-z]:\//.test(prefix));
   let previous: string | undefined;
   let normalized: string;
   return (path: string) => {
     if (path !== previous) {
       normalized = normalizeLexicalPath(path);
+      // Files in a sibling package can be printed as ../shared/a.ts or by
+      // absolute path. Resolve only escaping relative names, lexically, so
+      // outside paths keep their existing absolute display and identity.
+      if (prefix) {
+        if (absoluteCwd && normalized.startsWith("../")) normalized = normalizeLexicalPath(prefix + normalized);
+        if (normalized.startsWith(prefix)) normalized = normalized.slice(prefix.length);
+      }
       previous = path;
     }
     return normalized;
