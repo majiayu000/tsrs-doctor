@@ -88,13 +88,19 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   // contains -p, and keep the comparison no-emit and line-oriented.
   // Compiler timing/statistics are not type diagnostics. Override even when
   // enabled through an inherited tsconfig; Doctor measures time and RSS itself.
-  // File inventory output is also not a diagnostic, even when inherited.
-  const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false"];
+  // File inventory and module resolution traces are also not diagnostics, even when inherited.
+  const args = [...passthrough, "-p", tsconfig, "--noEmit", "--pretty", "false", "--diagnostics", "false", "--extendedDiagnostics", "false", "--listFiles", "false", "--explainFiles", "false", "--traceResolution", "false"];
   // A file-list-only run does not type-check, and the listed paths would be
   // misclassified as diagnostics. This command-line option may also be set
   // inside a response file. Override it after any such argument.
   if (passthrough.some((arg) => /^--?listFilesOnly(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
     args.push("--listFilesOnly", "false");
+  }
+  // Watch mode is not a one-shot compiler run: it can block until timeout
+  // and emits watch status lines instead of a plain diagnostic stream.
+  // Response files can also enable watch, so override it after their options.
+  if (passthrough.some((arg) => /^--?(?:w|watch)(?:=|$)/i.test(arg) || arg.startsWith("@"))) {
+    args.push("--watch", "false");
   }
   // These command modes print metadata or (for --init) write a new config
   // instead of checking the selected project. Response files can hide them.
@@ -125,13 +131,30 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   const parse = (r: RunResult) => parseDiagnostics(r.stdout, projectDir);
   const baseRuns = results.baseline.map(parse);
-  const tsrsDiags = parse(results.tsrs[0]!);
-  const align = alignDiagnostics(baseRuns[0]!, tsrsDiags);
+  let selectedRun = 0;
+  let tsrsDiags = parse(results.tsrs[0]!);
+  let align = alignDiagnostics(baseRuns[0]!, tsrsDiags);
   const unstable = unstableKeys(baseRuns);
+  const timedRunsSucceeded = crashes.length === 0;
+  // An identical first pair does not establish parity when a later
+  // compilation reports a different set. Keep the first differing pair
+  // (not a union of diagnostics from different runs), so counts, instability
+  // tags and the Go-mode comparison all refer to the same sample.
+  if (timedRunsSucceeded && !hasDifferences(align)) {
+    for (let i = 1; i < runs; i++) {
+      const later = parse(results.tsrs[i]!);
+      const comparison = alignDiagnostics(baseRuns[i]!, later);
+      if (!hasDifferences(comparison)) continue;
+      selectedRun = i;
+      tsrsDiags = later;
+      align = comparison;
+      warnings.push(`Diagnostic comparison uses timed run ${i + 1} of ${runs} (first differing pair).`);
+      break;
+    }
+  }
 
   let goModeArgs: string[] | null = null;
   let gone: ((d: Diagnostic, side: Side) => boolean) | null = null;
-  const timedRunsSucceeded = crashes.length === 0;
   if (hasDifferences(align) && timedRunsSucceeded) {
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
@@ -140,7 +163,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
-      gone = goneInGoMode(alignDiagnostics(baseRuns[0]!, parse(goRun)));
+      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)));
     }
   }
 
@@ -179,7 +202,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     crashes,
     perf,
     diagnostics: {
-      baselineCount: baseRuns[0]!.length,
+      baselineCount: baseRuns[selectedRun]!.length,
       tsrsCount: tsrsDiags.length,
       same: align.same,
       missing: align.missing.map((d) => entry(d, "missing")),
@@ -238,7 +261,21 @@ function crashTail(run: RunResult): string {
 }
 
 function tail(s: string, lines = 20): string {
-  return s.trimEnd().split(/\r\n?|\n/).slice(-lines).join("\n");
+  const trimmed = s.trimEnd();
+  // A crash can emit a large trace; locate the last physical lines before
+  // splitting, rather than materializing an array for the entire output.
+  let start = 0;
+  let remaining = lines;
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const code = trimmed.charCodeAt(i);
+    if (code !== 10 && code !== 13) continue;
+    if (--remaining === 0) {
+      start = i + 1;
+      break;
+    }
+    if (code === 10 && trimmed.charCodeAt(i - 1) === 13) i--;
+  }
+  return trimmed.slice(start).split(/\r\n?|\n/).join("\n");
 }
 
 function positiveInt(v: string | undefined, def: number, flag: string): number {
@@ -260,6 +297,53 @@ function quoteHintArgument(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
+// Resolve only explicit local extends paths for this preflight heuristic.
+type SelectorState = "nonempty" | "empty" | "absent" | "unknown";
+function inheritedSelector(
+  config: Record<string, unknown>, path: string, seen: Set<string>, key: "files" | "include",
+  absent = new Set<string>(),
+): SelectorState {
+  const selector = config[key];
+  if (selector !== undefined) {
+    return Array.isArray(selector) ? (selector.length ? "nonempty" : "empty") : "unknown";
+  }
+  if (config.extends === undefined) return "absent";
+  if (seen.has(path) || seen.size >= 64) return "unknown";
+  // An absent result proves the traversed subtree had no selector or
+  // unresolved/cyclic edge. Cache only that result, and keep the depth
+  // budget in the key so a shallow lookup cannot mask a deeper cutoff.
+  const memoKey = `${seen.size}:${path}`;
+  if (absent.has(memoKey)) return "absent";
+  const next = new Set(seen).add(path);
+  const bases = Array.isArray(config.extends) ? config.extends : [config.extends];
+  // In an extends array, later bases override earlier selectors.
+  for (let i = bases.length - 1; i >= 0; i--) {
+    const base = bases[i];
+    if (typeof base !== "string" || !(isAbsolute(base) || /^\.\.?[\\/]/.test(base))) return "unknown";
+    const local = resolve(dirname(path), base);
+    let file = local;
+    try {
+      const entry = statSync(file, { throwIfNoEntry: false });
+      if (!entry?.isFile()) {
+        // TypeScript tries the .json suffix when the local name is not a file
+        // (including directories), but not when .json was specified explicitly.
+        if (file.endsWith(".json") || (entry && !entry.isDirectory())) return "unknown";
+        file += ".json";
+        if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return "unknown";
+      }
+      const errors: ParseError[] = [];
+      const parsed = parseJsonc(readFileSync(file, "utf8").replace(/^\uFEFF/, ""), errors, { allowTrailingComma: true });
+      if (errors.length || parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return "unknown";
+      const state = inheritedSelector(parsed, file, next, key, absent);
+      if (state !== "absent") return state;
+    } catch {
+      return "unknown";
+    }
+  }
+  absent.add(memoKey);
+  return "absent";
+}
+
 /** A solution-style tsconfig checks no files, which would report a misleading "identical". */
 function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: string): void {
   const errors: ParseError[] = [];
@@ -279,10 +363,24 @@ function rejectSolutionConfig(tsconfigPath: string, tsconfig: string, dir: strin
   const hasIncludes = Array.isArray(config.include) ? config.include.length > 0 : Boolean(config.include);
   if (!Array.isArray(config.references) || hasIncludes) return;
   const explicitEmptyFiles = Array.isArray(config.files) && config.files.length === 0;
+  // Local inherited include selectors can keep sources in a files: [] config.
+  // Do not treat unresolved/package configs as positive evidence of sources.
+  if (explicitEmptyFiles && config.include === undefined &&
+      inheritedSelector(config, tsconfigPath, new Set(), "include") === "nonempty") return;
   // Without extends or files, an explicit empty include disables the default **/*.
   const noImplicitFiles = config.files === undefined && config.extends === undefined &&
     Array.isArray(config.include) && config.include.length === 0 && config.references.length > 0;
-  if (!explicitEmptyFiles && !noImplicitFiles) return;
+  // Local extends may also supply files/include independently. Reject only
+  // when both effective selectors are known and at least one is explicitly
+  // empty; absent selectors alone imply the compiler's default **/*.
+  const inheritedEmpty = (() => {
+    if (config.files !== undefined || config.extends === undefined || config.references.length === 0) return false;
+    const files = inheritedSelector(config, tsconfigPath, new Set(), "files");
+    const include = inheritedSelector(config, tsconfigPath, new Set(), "include");
+    return (files === "empty" || include === "empty") &&
+      (files === "empty" || files === "absent") && (include === "empty" || include === "absent");
+  })();
+  if (!explicitEmptyFiles && !noImplicitFiles && !inheritedEmpty) return;
   const base = dirname(tsconfig);
   const refs = config.references
     .map((r: { path?: unknown } | null) => r?.path)

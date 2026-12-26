@@ -81,7 +81,13 @@ export function diagKey(d: Diagnostic): string {
 }
 
 function exactKey(d: Diagnostic): string {
-  return `${diagKey(d)}\0${d.col}\0${d.category}\0${d.text}`;
+  return `${diagKey(d)}\0${withinGroupKey(d)}`;
+}
+
+// The group already agrees on kind, file, line and code. Do not rebuild
+// that common location prefix for each exact occurrence inside it.
+function withinGroupKey(d: Diagnostic): string {
+  return `${d.col}\0${d.category}\0${d.text}`;
 }
 
 export interface Changed {
@@ -121,7 +127,7 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
       continue;
     }
     if (b.length === 1 && t.length === 1) {
-      if (exactKey(b[0]!) === exactKey(t[0]!)) result.same++;
+      if (withinGroupKey(b[0]!) === withinGroupKey(t[0]!)) result.same++;
       else result.changed.push({ baseline: b[0]!, tsrs: t[0]! });
       continue;
     }
@@ -130,7 +136,7 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
     // unpaired entries in encounter order for the existing change pairing.
     const positions = new Map<string, number[]>();
     for (let i = t.length - 1; i >= 0; i--) {
-      const key = exactKey(t[i]!);
+      const key = withinGroupKey(t[i]!);
       const indices = positions.get(key);
       if (indices) indices.push(i);
       else positions.set(key, [i]);
@@ -138,7 +144,7 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
     const matched = new Set<number>();
     const unmatched: Diagnostic[] = [];
     for (const d of b) {
-      const index = positions.get(exactKey(d))?.pop();
+      const index = positions.get(withinGroupKey(d))?.pop();
       if (index === undefined) unmatched.push(d);
       else matched.add(index);
     }

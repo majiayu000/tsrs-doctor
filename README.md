@@ -70,6 +70,8 @@ tsrs-doctor handles all four.
    - *gone in Go mode*: tsrs re-run with `--checkerAssignment go --noLazyMembers --checkers 4` no longer differs.
 
    *Go mode unverified* means the re-run was skipped or failed. An untagged difference is the kind worth [reporting upstream](https://github.com/oxc-project/tsrs/issues).
+
+   When all timed runs complete successfully, Doctor reports the first pair with different diagnostics, or the first pair if all match.
 4. **Warns about version skew** between the TypeScript commit tsrs ports and your tsgo.
 5. **Writes reports**: `--json` for CI and `--md` to paste into an issue.
 
