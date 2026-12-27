@@ -83,11 +83,12 @@ async function exeFromPackage(pkgDir: string): Promise<string> {
   return bin;
 }
 
-export function binaryVersion(bin: string, flag?: string, timeoutSec?: number): string {
+// Use the compilation directory for cwd-sensitive compiler launchers.
+export function binaryVersion(bin: string, flag?: string, timeoutSec?: number, cwd?: string): string {
   const target = flag ? `${flag} ${bin}` : bin;
   const r = (() => {
     try {
-      return Bun.spawnSync([bin, "--version"], { stdout: "pipe", stderr: "pipe", timeout: timeoutSec === undefined ? undefined : timeoutSec * 1000 });
+      return Bun.spawnSync([bin, "--version"], { cwd, stdout: "pipe", stderr: "pipe", timeout: timeoutSec === undefined ? undefined : timeoutSec * 1000 });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new DoctorError(`${target}: could not run --version: ${reason}`);
@@ -122,13 +123,13 @@ function checkExplicit(bin: string, flag: string): string {
 export async function resolveTsrs(projectDir: string, explicit?: string, timeoutSec?: number): Promise<Compiler> {
   if (explicit) {
     const bin = checkExplicit(explicit, "--tsrs");
-    return { name: "tsrs", bin, version: binaryVersion(bin, "--tsrs", timeoutSec), source: "--tsrs" };
+    return { name: "tsrs", bin, version: binaryVersion(bin, "--tsrs", timeoutSec, projectDir), source: "--tsrs" };
   }
   for (const [from, source] of [[projectDir, "project"], [SELF_DIR, "tsrs-doctor"]] as const) {
     const pkg = findPackageDir(from, "tsrs");
     if (!pkg) continue;
     const bin = await exeFromPackage(pkg);
-    return { name: "tsrs", bin, version: binaryVersion(bin, undefined, timeoutSec), source };
+    return { name: "tsrs", bin, version: binaryVersion(bin, undefined, timeoutSec, projectDir), source };
   }
   throw new DoctorError("tsrs not found. Install it with `bun add -d tsrs` or pass --tsrs <path to native binary>.");
 }
@@ -136,7 +137,7 @@ export async function resolveTsrs(projectDir: string, explicit?: string, timeout
 export async function resolveBaseline(projectDir: string, explicit?: string, timeoutSec?: number): Promise<Compiler> {
   if (explicit) {
     const bin = checkExplicit(explicit, "--baseline");
-    const version = binaryVersion(bin, "--baseline", timeoutSec);
+    const version = binaryVersion(bin, "--baseline", timeoutSec, projectDir);
     // A TS 5/6 tsc works as a baseline, but tsrs ports TypeScript 7, so the caller warns about it.
     const legacy = Number(tsVersionOf(version)?.split(".")[0]) < 7;
     return { name: legacy ? "tsc" : "tsgo", bin, version, source: "--baseline", legacy };
@@ -148,7 +149,7 @@ export async function resolveBaseline(projectDir: string, explicit?: string, tim
       : findPackageDir(from, "@typescript/native-preview") ?? (source === "project" ? findNativeAlias(from) : undefined);
     if (!pkg) continue;
     const bin = await exeFromPackage(pkg);
-    return { name: "tsgo", bin, version: binaryVersion(bin, undefined, timeoutSec), source };
+    return { name: "tsgo", bin, version: binaryVersion(bin, undefined, timeoutSec, projectDir), source };
   }
   throw new DoctorError(
     "No TypeScript 7 compiler found. Install `typescript@7` or `@typescript/native-preview`, or pass --baseline <path>.",
