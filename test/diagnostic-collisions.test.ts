@@ -86,3 +86,27 @@ test("large same-location groups keep all unpaired diagnostics", () => {
   expect(reverse.extra[0]).toBe(other);
   expect(reverse.extra.at(-1)).toBe(other);
 });
+
+test("dense same-location matches use bounded indexed tracking without losing duplicate order", () => {
+  const common = diagnostic("common");
+  const changes = Array.from({ length: 8192 }, (_, i) => ({ ...common, text: "message " + (i % 15) }));
+  const baseline = changes.slice().reverse();
+  let insertions = 0;
+  const native = Set.prototype.add;
+  Set.prototype.add = function (value) {
+    if (typeof value === "number") insertions++;
+    return native.call(this, value);
+  };
+  let result: ReturnType<typeof alignDiagnostics>;
+  try {
+    result = alignDiagnostics(baseline, changes);
+  } finally {
+    Set.prototype.add = native;
+  }
+  expect(result).toEqual({ same: changes.length, missing: [], extra: [], changed: [] });
+  expect(insertions).toBe(0);
+  // A sparse match must still leave the right encounter order intact.
+  const sparse = alignDiagnostics([changes[0]!], changes);
+  expect(sparse.same).toBe(1);
+  expect(sparse.extra).toEqual(changes.slice(1));
+});
