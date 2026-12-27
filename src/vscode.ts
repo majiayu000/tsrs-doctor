@@ -99,6 +99,15 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   if (existingIgnore === "other") {
     throw new DoctorError(`Custom ${IGNORE} already exists; move it aside before setup to keep its rules.`);
   }
+  const shimPath = join(root, TSDK_DIR, "tsgo");
+  if (!backupExists) {
+    // The generated launcher may have been committed by a teammate, but
+    // without a local ledger an unrelated launcher is not ours to replace.
+    const shim = lstatSync(shimPath, { throwIfNoEntry: false });
+    if (shim && (!shim.isFile() || shim.size !== Buffer.byteLength(SHIM) || readFileSync(shimPath, "utf8") !== SHIM)) {
+      throw new DoctorError(`Custom ${TSDK_DIR}/tsgo already exists; move it aside before setup to keep its contents.`);
+    }
+  }
   mkdirSync(join(root, TSDK_DIR), { recursive: true });
   if (backupExists) {
     log(`Backup already present at ${BACKUP}; keeping the original one.`);
@@ -121,7 +130,6 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
     if (existingIgnore === "missing") writeFileSync(ignorePath, IGNORE_RULES, { flag: "wx" });
   }
 
-  const shimPath = join(root, TSDK_DIR, "tsgo");
   writeFileSync(shimPath, SHIM);
   chmodSync(shimPath, 0o755);
   writeFileSync(settingsPath, bom + setKeys(text, SETTINGS_TO_WRITE));
