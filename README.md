@@ -111,21 +111,34 @@ If the project keeps legacy TypeScript under `typescript` and installs the nativ
 
 ### In CI
 
+Save this workflow in the project you want to check. It checks out that project and Doctor side by side, so the project's compiler does not pick up Doctor's sources. The project install step assumes a Bun lockfile; replace it with your project's usual install command if needed.
+
 ```yaml
-- uses: oven-sh/setup-bun@v2
-- run: bun install
-- uses: actions/checkout@v4
-  with:
-    repository: majiayu000/tsrs-doctor
-    path: .tools/tsrs-doctor
-- run: bun install --frozen-lockfile
-  working-directory: .tools/tsrs-doctor
-- run: bun .tools/tsrs-doctor/bin/tsrs-doctor.js . --md tsrs-report.md
-- if: always()
-  run: cat tsrs-report.md >> "$GITHUB_STEP_SUMMARY"
+# .github/workflows/tsrs-doctor.yml
+name: Compare TypeScript diagnostics
+on: [push, pull_request]
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: project
+      - uses: actions/checkout@v4
+        with:
+          repository: majiayu000/tsrs-doctor
+          path: doctor
+      - run: bun install --frozen-lockfile
+        working-directory: doctor
+      - name: Compare the project
+        run: bun doctor/bin/tsrs-doctor.js project --md "$GITHUB_STEP_SUMMARY"
 ```
 
-The step fails (exit 1) when tsrs and tsgo disagree. The Markdown report also includes a badge you can paste into your README.
+The comparison writes Markdown directly to its own job-summary file. A diagnostics difference still fails the step (exit 1); an early setup error does not start a second, failing report step.
 
 ## VS Code
 
