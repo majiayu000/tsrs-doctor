@@ -103,7 +103,7 @@ tsrs-doctor vscode [dir] [--undo]
   -- <args>              passed to both compilers, e.g. -- --checkers 4
 ```
 
-Choose the configuration with Doctor’s `-p` / `--project` option before `--`. Doctor enforces that configuration after compiler passthrough (including response files), so the checked project matches the report.
+Choose the configuration with Doctor’s `-p` / `--project` option before `--`. Doctor enforces that configuration after compiler passthrough (including response files), so the checked project matches the report. Compiler build mode (`-b` / `--build`) is unsupported: select an individual project to compare instead.
 
 In a monorepo whose root `tsconfig.json` only lists `references`, tsrs-doctor stops and prints a `-p` command for each referenced project, because that config checks no files.
 

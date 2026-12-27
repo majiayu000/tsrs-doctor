@@ -61,6 +61,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (passthrough.some((arg) => /^--?(?:p|project)(?:=|$)/i.test(arg))) {
     throw new DoctorError("choose the project with -p/--project before --, not in compiler passthrough arguments");
   }
+  const buildModeError = "compiler build mode (-b/--build) cannot compare a single project; select a project with -p/--project before --";
+  if (passthrough.some((arg) => /^--?(?:b|build)(?:=|$)/i.test(arg))) throw new DoctorError(buildModeError);
   const projectDir = resolve(dir);
   const project = (values.project as string | undefined) ?? "tsconfig.json";
   const projectPath = resolve(projectDir, project);
@@ -119,7 +121,15 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   for (let i = 0; i < runs; i++) {
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
       log(`run ${i + 1}/${runs}: ${c.name}…`);
-      results[key].push(await runOnce(c.bin, args, projectDir, timeout));
+      const run = await runOnce(c.bin, args, projectDir, timeout);
+      // The compiler expands @files, including nested ones. An invalid CLI
+      // option (TS5023/5025) or misplaced build mode (TS6369) stops it before type
+      // checking. Do not mistake matching argument errors for project parity.
+      if (passthrough.length && (run.exitCode === 1 || run.exitCode === 2)) {
+        const invalid = /(?:^|[\r\n])(error TS(?:502[35]|6369):[^\r\n]*)/.exec(run.stdout);
+        if (invalid) throw new DoctorError(`${c.name} rejected compiler arguments: ${invalid[1]}`);
+      }
+      results[key].push(run);
     }
   }
 
