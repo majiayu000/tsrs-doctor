@@ -158,3 +158,31 @@ test("undo leaves later edits to the generated SDK ignore file intact", () => {
   expect(readFileSync(ignore, "utf8")).toBe(edited);
   expect(existsSync(join(folder, "tsgo"))).toBe(false);
 });
+
+test("first setup preserves a previous settings snapshot when it needs the same name", () => {
+  const folder = join(root, ".vscode/tsrs-tsdk");
+  const settings = join(root, ".vscode/settings.json");
+  const snapshot = join(folder, "settings.json.bak");
+  mkdirSync(folder, { recursive: true });
+  const before = '{"editor.tabSize":2}\n';
+  const earlier = '{"editor.tabSize":8}\n';
+  writeFileSync(settings, before);
+  writeFileSync(snapshot, earlier);
+  const result = vscode();
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr.toString()).toContain("settings.json.bak already exists");
+  expect(readFileSync(settings, "utf8")).toBe(before);
+  expect(readFileSync(snapshot, "utf8")).toBe(earlier);
+  for (const name of ["tsgo", "backup.json", ".gitignore"]) expect(existsSync(join(folder, name))).toBe(false);
+});
+
+test("a project without settings can set up and undo beside an existing snapshot", () => {
+  const folder = join(root, ".vscode/tsrs-tsdk");
+  const snapshot = join(folder, "settings.json.bak");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(snapshot, "earlier snapshot\n");
+  expect(vscode().exitCode).toBe(0);
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(readFileSync(snapshot, "utf8")).toBe("earlier snapshot\n");
+  expect(existsSync(join(root, ".vscode/settings.json"))).toBe(false);
+});
