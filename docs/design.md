@@ -16,7 +16,7 @@
 ## 2. 命令行接口
 
 ```
-tsrs-doctor [dir] [options]          # 对比（默认）
+tsrs-doctor [dir] [options] [-- <compiler args>]  # 对比（默认）
 tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 
 对比选项
@@ -27,7 +27,7 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
   --timeout <sec>        每次版本探测或编译各自的超时秒数（默认 600）
   --json <file>          写 JSON 报告
   --md <file>            写 Markdown 报告
-  -- <args...>           原样传给两个编译器（例如 -- --checkers 4）
+  -- <args...>           传给两个编译器（例如 -- --checkers 4）；项目请在 -- 之前用 -p 选择
 ```
 
 退出码：`0` 诊断完全一致；`1` 有差异，或编译时崩溃、超时；`2` 工具错误（如编译前版本探测超时、找不到编译器、tsconfig 不存在或参数错误）。CI 可以直接用。
@@ -50,10 +50,10 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 
 ## 4. 运行与测量
 
-- 两个编译器都用 `cwd = dir`，参数 `-p <tsconfig>`，再加 `--` 后面的透传参数，最后强制 `--noEmit --pretty false`，保证不生成编译产物且诊断可以按行解析。
-- **计时**：交替运行 A、B、A、B…，各 `--runs` 次，避免热身和系统抖动只落在一边。每次都是全新进程，不带增量缓存。墙钟时间用 `performance.now()` 从 spawn 量到退出；CPU 用 rusage 的 user+sys；内存用 rusage 的 `maxRSS`。报告给中位数和 min–max，加速比 = 参照中位数 / tsrs 中位数。
-- **线程数**：默认各用各的（tsgo 4 个 checker，tsrs 每核一个），这就是用户换过去以后实际得到的效果；报告里写明。要比同线程，透传 `-- --checkers 4`。
-- **Go 模式复跑**：如果默认模式下诊断有差异，再用 `--checkerAssignment go --noLazyMembers --checkers 4` 跑一次 tsrs（上游说这是最接近的对比方式），用来给差异分类（见 §5）。这一次不计入性能数据。
+- 两个编译器都在 `dir` 中运行。先传入 `--` 后的编译器参数，再追加 `-p <tsconfig> --noEmit --pretty false` 等约束，确保比较的是选定项目的纯文本诊断。不要在 `--` 后再传 `-p` 或 `--project`。
+- **计时**：参照编译器和 tsrs 交替运行，各 `--runs` 次。每次启动新进程；是否使用磁盘上的增量缓存取决于项目配置和编译器参数，不能据此把结果当作冷缓存基准。报告给出墙钟时间、CPU（user+sys）和峰值 RSS 的中位数及范围；加速比 = 参照墙钟时间中位数 / tsrs 墙钟时间中位数。
+- **线程数**：默认使用各编译器自己的配置；要固定 checker 数，可透传 `-- --checkers 4`（需两个编译器均支持）。
+- **Go 模式复跑**：所有计时运行均未崩溃或超时且诊断有差异时，再用 `--checkerAssignment go --noLazyMembers --checkers 4` 跑一次 tsrs，用来给差异分类（见 §5）。这次复跑不计入性能数据。
 
 ## 5. 诊断对齐
 
@@ -80,11 +80,11 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 
 ### 分类
 
-每条差异再打两个标记：
+如果计时运行均未崩溃或超时，取第一对诊断不同的运行来展示；如果每一对都一致，则展示第一对。报告不会把多次运行的差异合并成一次结果。
 
-- **tsgo 不稳定**：参照编译器的多次计时运行之间输出不同（README 提到的 parser/resolver 竞态）。一条诊断只在部分运行中出现，就标记它；比较时以第一次运行为准。
-- **Go 模式下消失**：用 Go 模式复跑 tsrs 后这条差异不再出现，说明是 checker 顺序或 lazy members 造成的（例如 #649）。上游会把它当 bug 处理，但对迁移的影响较小。
-- 两个标记都没有的差异 → **持续差异**，最值得报给上游。
+- **参照不稳定**：同一条诊断在参照编译器的各次运行中出现的次数不同，包括某次完全没有出现。
+- **Go 模式下消失**：将复跑结果与所选轮次的参照输出比较，这条差异不再出现。
+- **Go 模式未验证**（`Go mode unverified`）：复跑被跳过、崩溃、超时或编译器拒绝复跑参数。此时不能断言差异已消失或仍然存在。
 
 ## 6. 输出
 
@@ -120,15 +120,15 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 |---|---|
 | 找不到 tsrs / 参照编译器 | 退出码 2，打印查找过的位置和安装命令 |
 | tsconfig 不存在 | 退出码 2 |
-| tsconfig 是 solution 风格（只有 `references`，`files: []`） | 照常运行，并警告"没有检查任何文件，请用 -p 指向子项目" |
+| 发现只引用子项目、不检查源文件的 solution 配置（如非空 `references` 加 `files: []`，且没有有效的 `include`） | 退出码 2，不启动编译器；按提示用 `-p` 选择包含源文件的子项目 |
 | 编译器崩溃（被信号杀死、退出码不在 0/1/2，或 stderr 有原生 panic 标题行） | 记为崩溃，写进报告并附 stderr 尾部，退出码 1，提示报上游 |
-| 超时 | 杀掉进程，记为超时，退出码 1 |
+| 超时 | 编译前的版本探测超时：退出码 2；编译运行超时：记入报告，退出码 1 |
 | 输出里有无法识别的行 | 作为 other 行参与比较，不丢 |
 | 平台是 Windows | 退出码 2，引用 #676 |
 
 ## 9. 不做的事（MVP）
 
-GitHub Action、`--report-upstream` 自动提 issue、Neovim/Zed 配置、`-b` 构建模式的专门支持（可以透传 `-- -b`，但不保证计时口径）。先发核心能力，看反馈再加。
+GitHub Action、`--report-upstream` 自动提 issue、Neovim/Zed 配置，以及 `-b` / `--build` 构建模式。Doctor 比较单个项目；例如用 `tsrs-doctor . -p packages/app/tsconfig.json` 选择子项目。不能用 `-- -b` 比较整棵项目引用树。
 
 ## 10. 代码结构
 
