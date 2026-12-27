@@ -148,6 +148,42 @@ export interface Alignment {
   changed: Changed[];
 }
 
+// Exact identities have already been removed. If the default pairing would
+// cross columns, reserve all available same-column pairs before calling a
+// diagnostic moved, missing or extra. Only the two temporary tails are compacted.
+function pairSameColumns(b: Diagnostic[], t: Diagnostic[], changed: Changed[]): void {
+  const n = Math.min(b.length, t.length);
+  let i = 0;
+  while (i < n && b[i]!.col === t[i]!.col) i++;
+  if (i === n) return; // The encounter-order fallback already pairs all possible columns.
+
+  // Index the smaller tail backwards so pop() consumes its first occurrence.
+  const small = b.length <= t.length ? b : t;
+  const large = small === b ? t : b;
+  const byColumn = new Map<number, number[]>();
+  for (let j = small.length - 1; j >= 0; j--) {
+    const col = small[j]!.col;
+    const indices = byColumn.get(col);
+    if (indices) indices.push(j);
+    else byColumn.set(col, [j]);
+  }
+  const used = new Uint8Array(small.length);
+  let kept = 0;
+  for (const d of large) {
+    const j = byColumn.get(d.col)?.pop();
+    if (j === undefined) large[kept++] = d;
+    else {
+      used[j] = 1;
+      const match = small[j]!;
+      changed.push(small === b ? { baseline: match, tsrs: d } : { baseline: d, tsrs: match });
+    }
+  }
+  large.length = kept;
+  kept = 0;
+  for (let j = 0; j < small.length; j++) if (!used[j]) small[kept++] = small[j]!;
+  small.length = kept;
+}
+
 export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Alignment {
   const groups = new Map<string, { b: Diagnostic[]; t: Diagnostic[] }>();
   const group = (d: Diagnostic) => {
@@ -202,6 +238,7 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
     }
     result.same += same;
     const rest = t.filter((_, i) => flags ? flags[i] === 0 : !matched!.has(i));
+    pairSameColumns(unmatched, rest, result.changed);
     const n = Math.min(unmatched.length, rest.length);
     for (let i = 0; i < n; i++) result.changed.push({ baseline: unmatched[i]!, tsrs: rest[i]! });
     // Avoid spreading arbitrarily large groups into function arguments.
