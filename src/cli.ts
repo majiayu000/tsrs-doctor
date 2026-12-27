@@ -69,6 +69,14 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const tsconfig = existsSync(projectPath) && statSync(projectPath).isDirectory() ? join(project, "tsconfig.json") : project;
   const tsconfigPath = resolve(projectDir, tsconfig);
   if (!existsSync(tsconfigPath)) throw new DoctorError(`tsconfig not found: ${tsconfigPath}`);
+  // Opening a report replaces its contents. A symlink or hard link can name
+  // the selected config even when the input and output spellings differ.
+  for (const option of ["json", "md"] as const) {
+    const output = values[option];
+    if (typeof output === "string" && sameReportDestination(output, tsconfigPath)) {
+      throw new DoctorError(`--${option} report would overwrite the selected tsconfig: ${tsconfigPath}`);
+    }
+  }
   rejectSolutionConfig(tsconfigPath, tsconfig, dir);
   const runs = positiveInt(values.runs as string | undefined, 3, "--runs");
   const timeout = positiveInt(values.timeout as string | undefined, 600, "--timeout");
