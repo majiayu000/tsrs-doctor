@@ -34,6 +34,7 @@ test("setup refuses unusable existing backups without changing workspace files",
     }
     expect(failures).toEqual([]);
     rmSync(backup, { recursive: true, force: true });
+    rmSync(shim); // The valid-backup control does not also need a conflicting launcher.
     const valid = '{"settingsExisted":true,"previous":{"js/ts.experimental.useTsgo":false}}';
     writeFileSync(backup, valid);
     const setup = Bun.spawnSync([process.execPath, cli, "vscode", root]);

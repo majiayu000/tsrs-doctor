@@ -41,6 +41,7 @@ test("ambiguous managed keys in an undo backup never change workspace files", ()
     }
     expect(failed).toEqual([]);
 
+    rmSync(shim); // Remove the conflicting launcher from the invalid cases above.
     // Different scopes, including unrelated nested data, are not ambiguous managed keys.
     mkdirSync(folder, { recursive: true });
     const valid = '{"settingsExisted":true,"previous":{"js/ts.experimental.useTsgo":false,"unrelated":{"settingsExisted":true,"previous":{},"js/ts.tsdk.path":"elsewhere"}}}';
