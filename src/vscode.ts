@@ -10,6 +10,8 @@ export const TSDK_DIR = ".vscode/tsrs-tsdk";
 const SETTINGS = ".vscode/settings.json";
 const BACKUP = `${TSDK_DIR}/backup.json`;
 const SETTINGS_COPY = `${TSDK_DIR}/settings.json.bak`;
+const IGNORE = `${TSDK_DIR}/.gitignore`;
+const IGNORE_RULES = "backup.json\nsettings.json.bak\n";
 
 /** Settings written by `tsrs-doctor vscode`. The extension resolves a relative tsdk path against the workspace root. */
 export const SETTINGS_TO_WRITE: Record<string, unknown> = {
@@ -26,6 +28,8 @@ exec "$root/node_modules/.bin/tsrs" "$@"
 
 interface Backup {
   settingsExisted: boolean;
+  /** Preserve a previously present, matching SDK ignore file on undo. */
+  ignoreExisted?: true;
   /** Previous value per key; a missing entry means the key was absent. */
   previous: Record<string, unknown>;
 }
@@ -60,6 +64,13 @@ function setKeys(text: string, entries: Record<string, unknown>): string {
   return text;
 }
 
+function ignoreState(path: string): "missing" | "generated" | "other" {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (!entry) return "missing";
+  return entry.isFile() && entry.size === IGNORE_RULES.length && readFileSync(path, "utf8") === IGNORE_RULES
+    ? "generated" : "other";
+}
+
 export function setupVscode(root: string, log: (s: string) => void = console.log): void {
   if (process.platform === "win32") throw new DoctorError("tsrs has no Windows binary yet (oxc-project/tsrs#676).");
   if (!existsSync(join(root, "node_modules", "tsrs", "package.json"))) {
@@ -83,6 +94,11 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const backupExists = existsSync(backupPath);
   // Never edit settings around a backup that cannot support a later undo.
   if (backupExists) readUndoBackup(backupPath);
+  const ignorePath = join(root, IGNORE);
+  const existingIgnore = backupExists ? undefined : ignoreState(ignorePath);
+  if (existingIgnore === "other") {
+    throw new DoctorError(`Custom ${IGNORE} already exists; move it aside before setup to keep its rules.`);
+  }
   mkdirSync(join(root, TSDK_DIR), { recursive: true });
   if (backupExists) {
     log(`Backup already present at ${BACKUP}; keeping the original one.`);
@@ -90,10 +106,11 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
     const previous: Record<string, unknown> = {};
     for (const key of Object.keys(SETTINGS_TO_WRITE)) if (key in value) previous[key] = value[key];
     const backup: Backup = { settingsExisted, previous };
+    if (existingIgnore === "generated") backup.ignoreExisted = true;
     if (settingsExisted) writeFileSync(join(root, SETTINGS_COPY), bom + text);
     writeFileSync(backupPath, JSON.stringify(backup, null, 2) + "\n");
     // The backup is per-machine state; the shim and settings are what a team commits.
-    writeFileSync(join(root, TSDK_DIR, ".gitignore"), "backup.json\nsettings.json.bak\n");
+    if (existingIgnore === "missing") writeFileSync(ignorePath, IGNORE_RULES, { flag: "wx" });
   }
 
   const shimPath = join(root, TSDK_DIR, "tsgo");
@@ -239,7 +256,8 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
   if (lstatSync(folder).isSymbolicLink()) {
     unlinkSync(folder); // As before, leave the link target untouched.
   } else {
-    const owned = ["tsgo", ".gitignore", ...(backup.settingsExisted ? ["settings.json.bak"] : []), "backup.json"];
+    const ownsIgnore = !backup.ignoreExisted && ignoreState(join(root, IGNORE)) === "generated";
+    const owned = ["tsgo", ...(ownsIgnore ? [".gitignore"] : []), ...(backup.settingsExisted ? ["settings.json.bak"] : []), "backup.json"];
     for (const name of owned) {
       const path = join(folder, name);
       const entry = lstatSync(path, { throwIfNoEntry: false });

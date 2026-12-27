@@ -117,3 +117,44 @@ test("undo still removes the SDK directory when only generated files remain", ()
   expect(vscode("--undo").exitCode).toBe(0);
   expect(existsSync(join(root, ".vscode/tsrs-tsdk"))).toBe(false);
 });
+
+test("first setup does not replace a custom SDK ignore file or create partial backups", () => {
+  const folder = join(root, ".vscode/tsrs-tsdk");
+  const ignore = join(folder, ".gitignore");
+  const settings = join(root, ".vscode/settings.json");
+  mkdirSync(folder, { recursive: true });
+  const rules = "*.local\n";
+  const before = '{"editor.tabSize":2}\n';
+  writeFileSync(ignore, rules);
+  writeFileSync(settings, before);
+  const result = vscode();
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr.toString()).toContain(".gitignore");
+  expect(readFileSync(ignore, "utf8")).toBe(rules);
+  expect(readFileSync(settings, "utf8")).toBe(before);
+  for (const name of ["tsgo", "backup.json", "settings.json.bak"]) expect(existsSync(join(folder, name))).toBe(false);
+});
+
+test("undo preserves a previously present matching SDK ignore file", () => {
+  const folder = join(root, ".vscode/tsrs-tsdk");
+  const ignore = join(folder, ".gitignore");
+  const rules = "backup.json\nsettings.json.bak\n";
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(ignore, rules);
+  expect(vscode().exitCode).toBe(0);
+  expect(vscode().exitCode).toBe(0);
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(readFileSync(ignore, "utf8")).toBe(rules);
+  expect(existsSync(join(folder, "backup.json"))).toBe(false);
+});
+
+test("undo leaves later edits to the generated SDK ignore file intact", () => {
+  expect(vscode().exitCode).toBe(0);
+  const folder = join(root, ".vscode/tsrs-tsdk");
+  const ignore = join(folder, ".gitignore");
+  const edited = readFileSync(ignore, "utf8") + "*.local\n";
+  writeFileSync(ignore, edited);
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(readFileSync(ignore, "utf8")).toBe(edited);
+  expect(existsSync(join(folder, "tsgo"))).toBe(false);
+});
