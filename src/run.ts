@@ -39,6 +39,13 @@ export function crashReason(r: RunResult): string | undefined {
   // Recognize native crash headers, not the word panic in a diagnostic path.
   const plainStderr = r.stderr.replace(/\x1b\[[0-9;:]*m/g, "");
   if (/(?:^|[\r\n])(?:panic:|thread [^\r\n]+ panicked at\b)/.test(plainStderr)) return "panic in stderr";
+  // A Go runtime fatal also exits 2, as does a normal compiler diagnostic.
+  // A wrapper can write unrelated stderr: require the runtime's trace header,
+  // rather than treating any line containing "fatal error" as a crash.
+  if (r.exitCode === 2 &&
+      /(?:^|[\r\n])fatal error: [^\r\n]+[\r\n]+(?:runtime stack:|goroutine \d+ [^[\r\n]*\[[^\]\r\n]+\]:)(?=[\r\n]|$)/.test(plainStderr)) {
+    return "fatal runtime error in stderr";
+  }
   if ((r.exitCode === 1 || r.exitCode === 2) && !r.stdout.trim()) {
     return `exit code ${r.exitCode} without diagnostic output on stdout`;
   }
