@@ -122,9 +122,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
       log(`run ${i + 1}/${runs}: ${c.name}…`);
       const run = await runOnce(c.bin, args, projectDir, timeout);
-      // The compiler expands @files, including nested ones. An invalid CLI
-      // option (TS5023/5025) or misplaced build mode (TS6369) stops it before type
-      // checking. Do not mistake matching argument errors for project parity.
+      // The compiler expands @files, including nested ones. A rejected invocation
+      // can stop before type checking; matching argument errors do not prove parity.
       const invalid = passthrough.length ? rejectedCompilerArgument(run) : undefined;
       if (invalid) throw new DoctorError(`${c.name} rejected compiler arguments: ${invalid}`);
       results[key].push(run);
@@ -270,7 +269,9 @@ function writeReport(option: "json" | "md", path: string, contents: string): voi
 
 function rejectedCompilerArgument(run: RunResult): string | undefined {
   if (run.exitCode !== 1 && run.exitCode !== 2) return undefined;
-  return /(?:^|[\r\n])(error TS(?:502[35]|6369):[^\r\n]*)/.exec(run.stdout)?.[1];
+  // Match only global argument diagnostics. A file-located TS6046, for example,
+  // can be a real tsconfig diagnostic alongside errors from checking the project.
+  return /(?:^|[\r\n])(error TS(?:502[35]|5042|604[46]|6369):[^\r\n]*)/.exec(run.stdout)?.[1];
 }
 
 function crashTail(run: RunResult): string {
