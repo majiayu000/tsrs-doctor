@@ -107,7 +107,15 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
     for (const key of Object.keys(SETTINGS_TO_WRITE)) if (key in value) previous[key] = value[key];
     const backup: Backup = { settingsExisted, previous };
     if (existingIgnore === "generated") backup.ignoreExisted = true;
-    if (settingsExisted) writeFileSync(join(root, SETTINGS_COPY), bom + text);
+    if (settingsExisted) {
+      try {
+        // No ledger means we cannot claim ownership of an existing snapshot.
+        writeFileSync(join(root, SETTINGS_COPY), bom + text, { flag: "wx" });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        throw new DoctorError(`${SETTINGS_COPY} already exists; move it aside before setup to keep its contents.`);
+      }
+    }
     writeFileSync(backupPath, JSON.stringify(backup, null, 2) + "\n");
     // The backup is per-machine state; the shim and settings are what a team commits.
     if (existingIgnore === "missing") writeFileSync(ignorePath, IGNORE_RULES, { flag: "wx" });
