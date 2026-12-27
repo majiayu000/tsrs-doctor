@@ -1,7 +1,7 @@
 // Point VS Code's TypeScript 7 extension at the project's own tsrs (oxc-project/tsrs#661), reversibly.
 
 import { applyEdits, createScanner, modify, parse, parseTree, SyntaxKind, type ParseError } from "jsonc-parser";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
 import { duplicateSetting } from "./settings.ts";
@@ -231,6 +231,26 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
       log(`Restored ${Object.keys(SETTINGS_TO_WRITE).join(", ")} in ${SETTINGS}.`);
     }
   }
-  rmSync(join(root, TSDK_DIR), { recursive: true, force: true });
+  const folder = join(root, TSDK_DIR);
+  // Previously rmSync(folder, { recursive: true }) removed every entry,
+  // including files unrelated to setup. Never descend into user directories.
+  if (lstatSync(folder).isSymbolicLink()) {
+    unlinkSync(folder); // As before, leave the link target untouched.
+  } else {
+    const owned = ["tsgo", ".gitignore", ...(backup.settingsExisted ? ["settings.json.bak"] : []), "backup.json"];
+    for (const name of owned) {
+      const path = join(folder, name);
+      const entry = lstatSync(path, { throwIfNoEntry: false });
+      if (entry?.isFile() || entry?.isSymbolicLink()) unlinkSync(path);
+    }
+    try {
+      rmdirSync(folder);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+      log(`Kept ${TSDK_DIR}/ because other files remain.`);
+      return;
+    }
+  }
   log(`Removed ${TSDK_DIR}/.`);
 }

@@ -76,3 +76,44 @@ test("a nested setting and a top-level setting with the same name are unambiguou
   expect(vscode("--undo").exitCode).toBe(0);
   expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(original);
 });
+
+test("undo keeps unrelated SDK entries from before and after setup", () => {
+  const state = join(root, ".vscode/tsrs-tsdk");
+  const settings = join(root, ".vscode/settings.json");
+  mkdirSync(join(state, "notes"), { recursive: true });
+  writeFileSync(join(state, "notes", "before.txt"), "work in progress\n");
+  writeFileSync(settings, '{"editor.tabSize":4}\n');
+  expect(vscode().exitCode).toBe(0);
+  writeFileSync(join(state, ".workspace-note"), "keep this too\n");
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual({ "editor.tabSize": 4 });
+  expect(existsSync(join(state, "notes", "before.txt"))).toBe(true);
+  expect(readFileSync(join(state, "notes", "before.txt"), "utf8")).toBe("work in progress\n");
+  expect(readFileSync(join(state, ".workspace-note"), "utf8")).toBe("keep this too\n");
+  for (const name of ["tsgo", ".gitignore", "settings.json.bak", "backup.json"]) {
+    expect(existsSync(join(state, name))).toBe(false);
+  }
+});
+
+test("undo leaves a directory substituted for the generated shim", () => {
+  expect(vscode().exitCode).toBe(0);
+  const state = join(root, ".vscode/tsrs-tsdk");
+  const shim = join(state, "tsgo");
+  rmSync(shim);
+  mkdirSync(shim);
+  writeFileSync(join(shim, "local.txt"), "workspace data");
+  // Setup did not create a settings copy for a project without settings.
+  writeFileSync(join(state, "settings.json.bak"), "user backup");
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(existsSync(join(root, ".vscode/settings.json"))).toBe(false);
+  expect(existsSync(join(shim, "local.txt"))).toBe(true);
+  expect(readFileSync(join(shim, "local.txt"), "utf8")).toBe("workspace data");
+  expect(readFileSync(join(state, "settings.json.bak"), "utf8")).toBe("user backup");
+  expect(existsSync(join(state, "backup.json"))).toBe(false);
+});
+
+test("undo still removes the SDK directory when only generated files remain", () => {
+  expect(vscode().exitCode).toBe(0);
+  expect(vscode("--undo").exitCode).toBe(0);
+  expect(existsSync(join(root, ".vscode/tsrs-tsdk"))).toBe(false);
+});
