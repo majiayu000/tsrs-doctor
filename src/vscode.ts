@@ -202,7 +202,9 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
   const backup = readUndoBackup(backupPath);
   const settingsPath = join(root, SETTINGS);
 
-  if (existsSync(settingsPath)) {
+  // A missing settings file that predated setup must not consume its only backup.
+  // Let readSettings report the read error before the SDK cleanup starts.
+  if (backup.settingsExisted || existsSync(settingsPath)) {
     const { text: original, bom } = readSettings(settingsPath);
     let text = original;
     const originalComments = backup.settingsExisted ? [] : commentsIn(text);
