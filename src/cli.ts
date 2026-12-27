@@ -64,6 +64,26 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   const buildModeError = "compiler build mode (-b/--build) cannot compare a single project; select a project with -p/--project before --";
   if (passthrough.some((arg) => /^--?(?:b|build)(?:=|$)/i.test(arg))) throw new DoctorError(buildModeError);
   const projectDir = resolve(dir);
+  // An explicitly named response file that cannot exist as a readable file
+  // prevents either compiler from reaching the project. TS5083 also appears
+  // for genuine project errors (e.g. missing extends), so do not reject that
+  // diagnostic indiscriminately. Only a leading run of @files is unambiguous:
+  // a later @token may be a value consumed by an earlier compiler option.
+  // Nested response contents and subsequent arguments remain compiler-owned.
+  for (const arg of passthrough) {
+    if (!arg.startsWith("@")) break;
+    const path = resolve(projectDir, arg.slice(1));
+    let missing: boolean;
+    try {
+      const entry = statSync(path, { throwIfNoEntry: false });
+      missing = !entry || entry.isDirectory();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!code) throw error;
+      throw new DoctorError(`cannot read compiler response file: ${path} (${code})`);
+    }
+    if (missing) throw new DoctorError(`cannot read compiler response file: ${path} (missing or directory)`);
+  }
   const project = (values.project as string | undefined) ?? "tsconfig.json";
   const projectPath = resolve(projectDir, project);
   const tsconfig = existsSync(projectPath) && statSync(projectPath).isDirectory() ? join(project, "tsconfig.json") : project;
