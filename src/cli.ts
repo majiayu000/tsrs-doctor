@@ -277,9 +277,10 @@ function writeReport(option: "json" | "md", path: string, contents: string): voi
 
 function rejectedCompilerArgument(run: RunResult): string | undefined {
   if (run.exitCode !== 1 && run.exitCode !== 2) return undefined;
-  // Match only global argument diagnostics. A file-located TS6046, for example,
+  // Match only global argument diagnostics, including an unterminated quote
+  // (TS6045) from a response file. A file-located TS6046, for example,
   // can be a real tsconfig diagnostic alongside errors from checking the project.
-  return /(?:^|[\r\n])(error TS(?:502[35]|5042|604[46]|6369):[^\r\n]*)/.exec(run.stdout)?.[1];
+  return /(?:^|[\r\n])(error TS(?:502[35]|5042|604[456]|6369):[^\r\n]*)/.exec(run.stdout)?.[1];
 }
 
 function crashTail(run: RunResult): string {
