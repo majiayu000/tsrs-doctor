@@ -201,6 +201,7 @@ function isUndoBackup(value: unknown): value is Backup {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
     "settingsExisted" in value && typeof value.settingsExisted === "boolean" &&
     (!("shimCreated" in value) || value.shimCreated === true) &&
+    (!("ignoreExisted" in value) || value.ignoreExisted === true) &&
     "previous" in value && typeof value.previous === "object" &&
     value.previous !== null && !Array.isArray(value.previous);
 }
@@ -226,7 +227,7 @@ function readUndoBackup(backupPath: string): Backup {
   }
   // JSON.parse keeps the last value of a repeated key. A contradictory
   // backup can otherwise silently restore the wrong setting or remove it.
-  const rootDuplicate = duplicateSetting(backupText, ["settingsExisted", "previous", "shimCreated"]);
+  const rootDuplicate = duplicateSetting(backupText, ["settingsExisted", "previous", "shimCreated", "ignoreExisted"]);
   const previousDuplicate = duplicateSetting(backupText, Object.keys(SETTINGS_TO_WRITE), "previous");
   const duplicate = rootDuplicate ?? (previousDuplicate && `previous.${previousDuplicate}`);
   if (duplicate) {
