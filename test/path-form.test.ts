@@ -23,3 +23,28 @@ test("escaping relative paths match the absolute sibling file without merging ot
     expect(alignDiagnostics(parse("a.ts"), parse("../app/a.ts")).same).toBe(1);
   }
 });
+
+test("drive-relative and root-relative Windows paths use the comparison cwd", () => {
+  for (const [cwd, spelling, absolute] of [
+    ["C:\\work\\app", "c:src\\a.ts", "C:\\work\\app\\src\\a.ts"],
+    ["C:\\work\\app", "C:..\\shared\\a.ts", "C:\\work\\shared\\a.ts"],
+    ["C:\\work\\app", "\\src\\a.ts", "C:\\src\\a.ts"],
+    ["C:\\work\\app", "/work/app/src/a.ts", "C:\\work\\app\\src\\a.ts"],
+    ["\\\\host\\share\\app", "\\src\\a.ts", "\\\\host\\share\\src\\a.ts"],
+  ] as const) {
+    const parse = (name: string) => parseDiagnostics(name + "(1,2): error TS2322: example", cwd);
+    expect(alignDiagnostics(parse(spelling), parse(absolute)).same).toBe(1);
+  }
+});
+
+test("an unknown drive's relative paths never acquire the project directory", () => {
+  for (const cwd of ["C:\\work\\app", "\\\\host\\share\\app"]) {
+    const parse = (name: string) => parseDiagnostics(name + "(1,2): error TS2322: example", cwd);
+    // Collapsing generated/.. must not discard D: and falsely certify parity.
+    const other = parse("d:generated\\..\\a.ts");
+    expect(other[0]!.file).toBe("D:a.ts");
+    expect(alignDiagnostics(other, parse("a.ts")).same).toBe(0);
+    expect(alignDiagnostics(other, parse("D:\\work\\app\\a.ts")).same).toBe(0);
+    expect(alignDiagnostics(other, parse("D:a.ts")).same).toBe(1);
+  }
+});
