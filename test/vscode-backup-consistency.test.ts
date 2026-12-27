@@ -44,6 +44,7 @@ test("a backup cannot restore managed settings from a file that never existed", 
     }
     expect(failures).toEqual([]);
 
+    rmSync(shim); // Start valid controls without the deliberately conflicting launcher.
     // A false backup with no managed previous values is valid, including
     // unrelated metadata. A true backup can restore actual previous values.
     for (const value of [

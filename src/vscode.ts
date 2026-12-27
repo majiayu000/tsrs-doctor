@@ -1,7 +1,7 @@
 // Point VS Code's TypeScript 7 extension at the project's own tsrs (oxc-project/tsrs#661), reversibly.
 
 import { applyEdits, createScanner, modify, parse, parseTree, SyntaxKind, type ParseError } from "jsonc-parser";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
 import { duplicateSetting } from "./settings.ts";
@@ -30,6 +30,8 @@ interface Backup {
   settingsExisted: boolean;
   /** Preserve a previously present, matching SDK ignore file on undo. */
   ignoreExisted?: true;
+  /** Missing in legacy ledgers, which cannot distinguish a committed launcher from ours. */
+  shimCreated?: true;
   /** Previous value per key; a missing entry means the key was absent. */
   previous: Record<string, unknown>;
 }
@@ -64,10 +66,10 @@ function setKeys(text: string, entries: Record<string, unknown>): string {
   return text;
 }
 
-function ignoreState(path: string): "missing" | "generated" | "other" {
+function generatedFileState(path: string, contents: string): "missing" | "generated" | "other" {
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (!entry) return "missing";
-  return entry.isFile() && entry.size === IGNORE_RULES.length && readFileSync(path, "utf8") === IGNORE_RULES
+  return entry.isFile() && entry.size === Buffer.byteLength(contents) && readFileSync(path, "utf8") === contents
     ? "generated" : "other";
 }
 
@@ -95,21 +97,31 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   // Never edit settings around a backup that cannot support a later undo.
   if (backupExists) readUndoBackup(backupPath);
   const ignorePath = join(root, IGNORE);
-  const existingIgnore = backupExists ? undefined : ignoreState(ignorePath);
+  const existingIgnore = backupExists ? undefined : generatedFileState(ignorePath, IGNORE_RULES);
   if (existingIgnore === "other") {
     throw new DoctorError(`Custom ${IGNORE} already exists; move it aside before setup to keep its rules.`);
   }
   const shimPath = join(root, TSDK_DIR, "tsgo");
-  if (!backupExists) {
-    // The generated launcher may have been committed by a teammate, but
-    // without a local ledger an unrelated launcher is not ours to replace.
-    const shim = lstatSync(shimPath, { throwIfNoEntry: false });
-    if (shim && (!shim.isFile() || shim.size !== Buffer.byteLength(SHIM) || readFileSync(shimPath, "utf8") !== SHIM)) {
-      throw new DoctorError(`Custom ${TSDK_DIR}/tsgo already exists; move it aside before setup to keep its contents.`);
+  const existingShim = generatedFileState(shimPath, SHIM);
+  if (existingShim === "other") {
+    throw new DoctorError(`Custom ${TSDK_DIR}/tsgo already exists; move it aside before setup to keep its contents.`);
+  }
+  if (existingShim === "generated") {
+    try {
+      accessSync(shimPath, constants.X_OK);
+    } catch {
+      throw new DoctorError(`${TSDK_DIR}/tsgo is not executable; make it executable or move it aside before setup.`);
     }
+  }
+  function createMissingShim(): boolean {
+    if (existingShim !== "missing") return false;
+    writeFileSync(shimPath, SHIM, { flag: "wx" });
+    chmodSync(shimPath, 0o755);
+    return true;
   }
   mkdirSync(join(root, TSDK_DIR), { recursive: true });
   if (backupExists) {
+    createMissingShim();
     log(`Backup already present at ${BACKUP}; keeping the original one.`);
   } else {
     const previous: Record<string, unknown> = {};
@@ -125,16 +137,15 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
         throw new DoctorError(`${SETTINGS_COPY} already exists; move it aside before setup to keep its contents.`);
       }
     }
+    if (createMissingShim()) backup.shimCreated = true;
     writeFileSync(backupPath, JSON.stringify(backup, null, 2) + "\n");
     // The backup is per-machine state; the shim and settings are what a team commits.
     if (existingIgnore === "missing") writeFileSync(ignorePath, IGNORE_RULES, { flag: "wx" });
   }
 
-  writeFileSync(shimPath, SHIM);
-  chmodSync(shimPath, 0o755);
   writeFileSync(settingsPath, bom + setKeys(text, SETTINGS_TO_WRITE));
 
-  log(`Wrote ${TSDK_DIR}/tsgo and ${SETTINGS} (${Object.keys(SETTINGS_TO_WRITE).join(", ")}).`);
+  log(`${existingShim === "missing" ? "Wrote" : "Reused"} ${TSDK_DIR}/tsgo; updated ${SETTINGS} (${Object.keys(SETTINGS_TO_WRITE).join(", ")}).`);
   log(`Checked: ${executable} --version -> ${version}`);
   log(
     [
@@ -189,6 +200,7 @@ function removeSetting(text: string, key: string): string {
 function isUndoBackup(value: unknown): value is Backup {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
     "settingsExisted" in value && typeof value.settingsExisted === "boolean" &&
+    (!("shimCreated" in value) || value.shimCreated === true) &&
     "previous" in value && typeof value.previous === "object" &&
     value.previous !== null && !Array.isArray(value.previous);
 }
@@ -214,7 +226,7 @@ function readUndoBackup(backupPath: string): Backup {
   }
   // JSON.parse keeps the last value of a repeated key. A contradictory
   // backup can otherwise silently restore the wrong setting or remove it.
-  const rootDuplicate = duplicateSetting(backupText, ["settingsExisted", "previous"]);
+  const rootDuplicate = duplicateSetting(backupText, ["settingsExisted", "previous", "shimCreated"]);
   const previousDuplicate = duplicateSetting(backupText, Object.keys(SETTINGS_TO_WRITE), "previous");
   const duplicate = rootDuplicate ?? (previousDuplicate && `previous.${previousDuplicate}`);
   if (duplicate) {
@@ -272,8 +284,9 @@ export function undoVscode(root: string, log: (s: string) => void = console.log)
   if (lstatSync(folder).isSymbolicLink()) {
     unlinkSync(folder); // As before, leave the link target untouched.
   } else {
-    const ownsIgnore = !backup.ignoreExisted && ignoreState(join(root, IGNORE)) === "generated";
-    const owned = ["tsgo", ...(ownsIgnore ? [".gitignore"] : []), ...(backup.settingsExisted ? ["settings.json.bak"] : []), "backup.json"];
+    const ownsIgnore = !backup.ignoreExisted && generatedFileState(join(root, IGNORE), IGNORE_RULES) === "generated";
+    const ownsShim = backup.shimCreated && generatedFileState(join(folder, "tsgo"), SHIM) === "generated";
+    const owned = [...(ownsShim ? ["tsgo"] : []), ...(ownsIgnore ? [".gitignore"] : []), ...(backup.settingsExisted ? ["settings.json.bak"] : []), "backup.json"];
     for (const name of owned) {
       const path = join(folder, name);
       const entry = lstatSync(path, { throwIfNoEntry: false });

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { parse } from "jsonc-parser";
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -52,22 +52,91 @@ test("new setup rejects a conflicting SDK launcher before changing workspace fil
   }
 });
 
-test("generated team launcher is reusable without a ledger, and ordinary setup and undo are unchanged", () => {
+test("undo removes a launcher we created but preserves a matching executable from the team", () => {
   const root = mkdtempSync(join(tmpdir(), "doctor-shim-control-"));
   try {
     const p = project(root);
     expect(p.run().exitCode).toBe(0);
     const generated = readFileSync(p.shim);
     expect(p.run("--undo").exitCode).toBe(0);
+    expect(existsSync(p.shim)).toBe(false);
     mkdirSync(p.folder, { recursive: true });
-    writeFileSync(p.shim, generated, { mode: 0o755 });
+    writeFileSync(p.shim, generated);
+    chmodSync(p.shim, 0o750);
     expect(p.run().exitCode).toBe(0);
     expect(readFileSync(p.shim)).toEqual(generated);
     expect(p.run().exitCode).toBe(0);
     expect(readFileSync(p.shim)).toEqual(generated);
     expect(p.run("--undo").exitCode).toBe(0);
-    expect(existsSync(p.shim)).toBe(false);
+    expect(readFileSync(p.shim)).toEqual(generated);
+    expect(statSync(p.shim).mode & 0o777).toBe(0o750);
+    expect(readdirSync(p.folder)).toEqual(["tsgo"]);
     expect(parse(readFileSync(p.settings, "utf8"))).toEqual({ "editor.tabSize": 4 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("repeat setup and undo both preserve an edited SDK launcher", () => {
+  const root = mkdtempSync(join(tmpdir(), "doctor-shim-edits-"));
+  try {
+    const p = project(root);
+    expect(p.run().exitCode).toBe(0);
+    const backup = join(p.folder, "backup.json");
+    const before = [p.settings, backup].map((path) => readFileSync(path, "utf8"));
+    const edited = readFileSync(p.shim, "utf8") + "# workspace customization\n";
+    writeFileSync(p.shim, edited);
+    const rerun = p.run();
+    expect(rerun.exitCode).toBe(2);
+    expect(rerun.stderr.toString()).toContain("tsgo");
+    expect(readFileSync(p.shim, "utf8")).toBe(edited);
+    expect([p.settings, backup].map((path) => readFileSync(path, "utf8"))).toEqual(before);
+    expect(p.run("--undo").exitCode).toBe(0);
+    expect(readFileSync(p.shim, "utf8")).toBe(edited);
+    expect(readdirSync(p.folder)).toEqual(["tsgo"]);
+    expect(parse(readFileSync(p.settings, "utf8"))).toEqual({ "editor.tabSize": 4 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a ledger from an older version cannot prove ownership of a matching launcher", () => {
+  const root = mkdtempSync(join(tmpdir(), "doctor-shim-legacy-"));
+  try {
+    const p = project(root);
+    expect(p.run().exitCode).toBe(0);
+    const generated = readFileSync(p.shim);
+    const backup = join(p.folder, "backup.json");
+    const legacy = JSON.stringify({ settingsExisted: true, previous: {} });
+    writeFileSync(backup, legacy);
+    expect(p.run().exitCode).toBe(0);
+    expect(readFileSync(backup, "utf8")).toBe(legacy);
+    expect(p.run("--undo").exitCode).toBe(0);
+    expect(readFileSync(p.shim)).toEqual(generated);
+    expect(readdirSync(p.folder)).toEqual(["tsgo"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a matching non-executable launcher is reported without changing its permissions", () => {
+  const root = mkdtempSync(join(tmpdir(), "doctor-shim-mode-"));
+  try {
+    const p = project(root);
+    expect(p.run().exitCode).toBe(0);
+    const generated = readFileSync(p.shim);
+    expect(p.run("--undo").exitCode).toBe(0);
+    mkdirSync(p.folder, { recursive: true });
+    writeFileSync(p.shim, generated);
+    chmodSync(p.shim, 0o640);
+    const before = readFileSync(p.settings);
+    const setup = p.run();
+    expect(setup.exitCode).toBe(2);
+    expect(setup.stderr.toString()).toContain("not executable");
+    expect(readFileSync(p.settings)).toEqual(before);
+    expect(readdirSync(p.folder)).toEqual(["tsgo"]);
+    expect(readFileSync(p.shim)).toEqual(generated);
+    expect(statSync(p.shim).mode & 0o777).toBe(0o640);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
