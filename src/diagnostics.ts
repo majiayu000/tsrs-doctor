@@ -75,11 +75,12 @@ export function createDiagnosticParser(cwd: string): (output: string) => Diagnos
 function pathNormalizer(cwd?: string) {
   const prefix = cwd ? normalizeLexicalPath(cwd).replace(/\/?$/, "/") : undefined;
   const absoluteCwd = prefix !== undefined && (posix.isAbsolute(prefix) || /^[A-Za-z]:\//.test(prefix));
+  const windowsCwd = prefix && (/^[A-Z]:\//.test(prefix) || /^\/\/(?![?.]\/)[^/]+\/[^/]+\//.test(prefix)) ? prefix : undefined;
   let previous: string | undefined;
   let normalized: string;
   return (path: string) => {
     if (path !== previous) {
-      normalized = normalizeLexicalPath(path);
+      normalized = normalizeLexicalPath(path, windowsCwd);
       // Files in a sibling package can be printed as ../shared/a.ts or by
       // absolute path. Resolve only escaping relative names, lexically, so
       // outside paths keep their existing absolute display and identity.
@@ -94,10 +95,20 @@ function pathNormalizer(cwd?: string) {
 }
 
 /** Normalize lexical paths only; source files need not exist on the reporting host. */
-function normalizeLexicalPath(p: string): string {
+function normalizeLexicalPath(p: string, windowsCwd?: string): string {
   const slash = p.replace(/\\/g, "/");
-  if (/^(?:[A-Za-z]:\/|\/\/[^/])/.test(slash)) {
-    return win32.normalize(slash).replace(/\\/g, "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+  // A single leading separator names the root of the current drive or share.
+  // C:src is relative to C:'s current directory, not C:/. Never consult the
+  // reporting host's per-drive cwd when the project is on a different volume.
+  const drive = windowsCwd && /^([A-Za-z]:)(?!\/)/.exec(slash)?.[1]?.toUpperCase();
+  let windowsPath: string | undefined;
+  if (windowsCwd && (/^\/(?!\/)/.test(slash) || (drive && drive === windowsCwd.slice(0, 2)))) {
+    windowsPath = win32.resolve(windowsCwd, slash);
+  } else if (drive || /^(?:[A-Za-z]:\/|\/\/[^/])/.test(slash)) {
+    windowsPath = win32.normalize(slash);
+  }
+  if (windowsPath !== undefined) {
+    return windowsPath.replace(/\\/g, "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase());
   }
   return posix.normalize(slash);
 }
