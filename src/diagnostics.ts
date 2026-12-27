@@ -173,15 +173,24 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
       if (indices) indices.push(i);
       else positions.set(key, [i]);
     }
-    const matched = new Set<number>();
+    // Dense matches need only a byte per tsrs occurrence rather than a
+    // hash-set entry. Keep sparse/small groups on the existing set path
+    // so a huge right-hand group with very few matches stays cheap.
+    const flags = t.length >= 64 && b.length >= t.length / 32 ? new Uint8Array(t.length) : undefined;
+    const matched = flags ? undefined : new Set<number>();
+    let same = 0;
     const unmatched: Diagnostic[] = [];
     for (const d of b) {
       const index = positions.get(withinGroupKey(d))?.pop();
       if (index === undefined) unmatched.push(d);
-      else matched.add(index);
+      else {
+        same++;
+        if (flags) flags[index] = 1;
+        else matched!.add(index);
+      }
     }
-    result.same += matched.size;
-    const rest = t.filter((_, i) => !matched.has(i));
+    result.same += same;
+    const rest = t.filter((_, i) => flags ? flags[i] === 0 : !matched!.has(i));
     const n = Math.min(unmatched.length, rest.length);
     for (let i = 0; i < n; i++) result.changed.push({ baseline: unmatched[i]!, tsrs: rest[i]! });
     // Avoid spreading arbitrarily large groups into function arguments.
