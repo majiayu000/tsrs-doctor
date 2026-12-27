@@ -125,10 +125,8 @@ async function compare(dir: string, values: Record<string, string | boolean | un
       // The compiler expands @files, including nested ones. An invalid CLI
       // option (TS5023/5025) or misplaced build mode (TS6369) stops it before type
       // checking. Do not mistake matching argument errors for project parity.
-      if (passthrough.length && (run.exitCode === 1 || run.exitCode === 2)) {
-        const invalid = /(?:^|[\r\n])(error TS(?:502[35]|6369):[^\r\n]*)/.exec(run.stdout);
-        if (invalid) throw new DoctorError(`${c.name} rejected compiler arguments: ${invalid[1]}`);
-      }
+      const invalid = passthrough.length ? rejectedCompilerArgument(run) : undefined;
+      if (invalid) throw new DoctorError(`${c.name} rejected compiler arguments: ${invalid}`);
       results[key].push(run);
     }
   }
@@ -170,7 +168,10 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     goModeArgs = [...GO_MODE_ARGS];
     log(`differences found; re-running tsrs ${goModeArgs.join(" ")}…`);
     const goRun = await runOnce(tsrs.bin, [...args, ...goModeArgs], projectDir, timeout);
-    const reason = crashReason(goRun);
+    // Older or custom tsrs binaries may not support Doctor's Go-mode flags.
+    // A command-line error is not evidence that a project diagnostic disappeared.
+    const invalid = rejectedCompilerArgument(goRun);
+    const reason = crashReason(goRun) ?? (invalid && `rejected compiler arguments: ${invalid}`);
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
@@ -265,6 +266,11 @@ function writeReport(option: "json" | "md", path: string, contents: string): voi
     if (!code) throw error;
     throw new DoctorError(`cannot write --${option} report: ${path} (${code})`);
   }
+}
+
+function rejectedCompilerArgument(run: RunResult): string | undefined {
+  if (run.exitCode !== 1 && run.exitCode !== 2) return undefined;
+  return /(?:^|[\r\n])(error TS(?:502[35]|6369):[^\r\n]*)/.exec(run.stdout)?.[1];
 }
 
 function crashTail(run: RunResult): string {
