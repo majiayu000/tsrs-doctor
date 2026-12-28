@@ -161,8 +161,14 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   const crashes: Report["crashes"] = [];
   for (const [key, c] of [["baseline", baseline], ["tsrs", tsrs]] as const) {
-    const bad = results[key].map((r) => [r, crashReason(r)] as const).find(([, reason]) => reason);
-    if (bad) crashes.push({ compiler: c.name, reason: bad[1]!, stderrTail: crashTail(bad[0]) });
+    // The report retains only the first failing sample for each compiler.
+    // Once found, later samples need not scan their potentially large stderr.
+    for (const run of results[key]) {
+      const reason = crashReason(run);
+      if (!reason) continue;
+      crashes.push({ compiler: c.name, reason, stderrTail: crashTail(run) });
+      break;
+    }
   }
 
   const parseOutput = createDiagnosticParser(projectDir);
