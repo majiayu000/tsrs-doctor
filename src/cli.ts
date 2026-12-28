@@ -14,6 +14,7 @@ import {
   createDiagnosticParser,
   unstableKeys,
   type Diagnostic,
+  type Alignment,
   type Side,
 } from "./diagnostics.ts";
 import { renderMarkdown, renderTerminal, differenceCount, type Measure, type Report } from "./report.ts";
@@ -166,10 +167,16 @@ async function compare(dir: string, values: Record<string, string | boolean | un
 
   const parseOutput = createDiagnosticParser(projectDir);
   const parse = (r: RunResult) => parseOutput(r.stdout);
+  // Identical compiler output is parsed once into a shared read-only array.
+  // Here both inputs are parser-produced, so identity proves exact parity
+  // without allocating diagnostic location groups for every timed pair.
+  const alignParsed = (b: Diagnostic[], t: Diagnostic[]): Alignment => b === t
+    ? { same: b.length, missing: [], extra: [], changed: [] }
+    : alignDiagnostics(b, t);
   const baseRuns = results.baseline.map(parse);
   let selectedRun = 0;
   let tsrsDiags = parse(results.tsrs[0]!);
-  let align = alignDiagnostics(baseRuns[0]!, tsrsDiags);
+  let align = alignParsed(baseRuns[0]!, tsrsDiags);
   const unstable = unstableKeys(baseRuns);
   const timedRunsSucceeded = crashes.length === 0;
   // An identical first pair does not establish parity when a later
@@ -179,7 +186,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
   if (timedRunsSucceeded && !hasDifferences(align)) {
     for (let i = 1; i < runs; i++) {
       const later = parse(results.tsrs[i]!);
-      const comparison = alignDiagnostics(baseRuns[i]!, later);
+      const comparison = alignParsed(baseRuns[i]!, later);
       if (!hasDifferences(comparison)) continue;
       selectedRun = i;
       tsrsDiags = later;
@@ -202,7 +209,7 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (reason) {
       crashes.push({ compiler: "tsrs (Go mode)", reason, stderrTail: crashTail(goRun) });
     } else {
-      gone = goneInGoMode(alignDiagnostics(baseRuns[selectedRun]!, parse(goRun)), align.changed);
+      gone = goneInGoMode(alignParsed(baseRuns[selectedRun]!, parse(goRun)), align.changed);
     }
   }
 
