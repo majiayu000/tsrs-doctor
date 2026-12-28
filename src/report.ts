@@ -181,8 +181,7 @@ function mdTable(rows: string[][]): string {
   const [head, ...body] = rows;
   // GFM splits a table on pipes even inside inline code spans.
   // Normalize physical line endings as inline code does, before assembling the row.
-  const cell = (value: string) => value.replace(/\r\n?|\n/g, " ").replace(/(\\*)\|/g, (match, escapes: string) =>
-    escapes.length % 2 ? match : escapes + "\\|");
+  const cell = (value: string) => value.replace(/\r\n?|\n/g, " ").replace(/\|/g, "\\|");
   return [head, head!.map(() => "---"), ...body].map((r) => `| ${r!.map(cell).join(" | ")} |`).join("\n");
 }
 
