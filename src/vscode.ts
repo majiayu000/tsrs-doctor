@@ -2,7 +2,7 @@
 
 import { applyEdits, createScanner, modify, parse, parseTree, SyntaxKind, type ParseError } from "jsonc-parser";
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { binaryVersion, DoctorError } from "./resolve.ts";
 import { duplicateSetting } from "./settings.ts";
 
@@ -83,11 +83,11 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const { text, bom, value } = settingsExisted ? readSettings(settingsPath) : { text: "{}\n", bom: "", value: {} };
 
   const executable = join("node_modules", ".bin", "tsrs");
-  const binary = join(root, executable);
+  const binary = resolve(root, executable);
   if (!existsSync(binary)) {
     throw new DoctorError(`No ${executable} in ${root}; reinstall the project's tsrs package.`);
   }
-  const version = binaryVersion(binary);
+  const version = binaryVersion(binary, undefined, undefined, root);
   if (!version.includes("tsrs")) {
     throw new DoctorError(`${binary} --version printed "${version}", which is not tsrs.`);
   }
