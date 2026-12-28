@@ -262,6 +262,26 @@ export function hasDifferences(a: Alignment): boolean {
 export function unstableKeys(runs: Diagnostic[][]): Set<string> {
   const unstable = new Set<string>();
   if (runs.length < 2) return unstable;
+  // The comparison parser reuses the same read-only array for identical
+  // output. If every sample is that array, all multiplicities agree without
+  // constructing exact keys or counting occurrences.
+  const first = runs[0];
+  if (Array.isArray(first)) {
+    let i = 1;
+    // Indexing sees missing entries rather than skipping sparse slots.
+    while (i < runs.length && runs[i] === first) i++;
+    if (i === runs.length) {
+      // Keep the old traversal's error for missing/null diagnostic elements.
+      let valid = true;
+      for (const d of first) {
+        if (d == null) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid) return unstable;
+    }
+  }
   // Each identity needs only the initial multiplicity and its most recent run.
   // A null entry records a known change without disturbing first-seen order.
   const counts = new Map<string, { first: number; run: number; count: number } | null>();
