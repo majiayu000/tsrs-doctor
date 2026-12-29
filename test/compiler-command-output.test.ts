@@ -21,6 +21,7 @@ test("compiler command modes cannot replace a diagnostics comparison with help, 
     ];
     const failures: string[] = [];
     for (const args of cases) {
+      rmSync(output, { force: true }); // Each case must produce its own report.
       const r = Bun.spawnSync([process.execPath, cli, root, "-p", "selected.json", "--runs", "1", "--json", output, "--", ...args], {
         cwd: root, stdout: "pipe", stderr: "pipe",
       });
