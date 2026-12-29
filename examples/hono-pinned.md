@@ -13,7 +13,7 @@
 
 ## Performance
 
-Median of 3 fresh runs each, interleaved, no incremental cache. Each compiler uses its default thread count unless the command says otherwise.
+Median of 3 fresh runs each, interleaved. Incremental cache use was not recorded in the archived JSON. Each compiler uses its default thread count unless the command says otherwise.
 
 |  | wall | cpu (user+sys) | peak RSS |
 | --- | --- | --- | --- |
