@@ -2,6 +2,7 @@
 // tsrs-doctor runs on Bun, which reports child-process peak memory. This launcher lets `npx` users
 // get a clear message instead of "env: bun: No such file or directory".
 import { spawnSync } from "node:child_process";
+import { constants } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
@@ -15,4 +16,6 @@ if (r.error) {
   }
   process.exit(2);
 }
-process.exit(r.status ?? 2);
+// A terminated Bun process has no numeric status. Preserve the shell convention
+// so cancellation is distinguishable from a doctor setup error (exit 2).
+process.exit(r.status ?? (r.signal ? 128 + constants.signals[r.signal] : 2));
