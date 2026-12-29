@@ -48,7 +48,8 @@ test("shared bases preserve source selectors, cycles and the depth cutoff", () =
       write("tsconfig.json", { extends: bases, include: [], references: [{ path: "./lib" }] });
       const r = Bun.spawnSync([process.execPath, cli, root, "--baseline", join(root, "missing-compiler"), "--runs", "1"], { stdout: "pipe", stderr: "pipe" });
       expect(r.exitCode).toBe(2);
-      expect(r.stderr.toString().includes("only lists project references")).toBe(reject);
+      if (reject) expect(r.stderr.toString()).toContain("only lists project references");
+      else expect(r.stderr.toString().trim()).toBe(`tsrs-doctor: --baseline ${join(root, "missing-compiler")}: file not found`);
       expect(r.stdout.toString()).toBe("");
     }
   } finally {
