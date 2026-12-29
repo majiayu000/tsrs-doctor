@@ -24,6 +24,8 @@ test("version probes use the same project directory as timed compiler runs", () 
     for (const name of ["baseline", "tsrs"]) {
       writeFileSync(join(caller, name), `#!/bin/sh
 if [ "$1" = --version ]; then cat ${name}.version; exit $?; fi
+# Only the project fixture contains a tsconfig; version probes alone do not prove the timed cwd.
+[ -f tsconfig.json ] || { echo "timed compiler ran outside the project" >&2; exit 3; }
 # Model the project's inherited noCheck setting. Only a false override
 # enables the actual type diagnostic in this synthetic compiler.
 for arg in "$@"; do
