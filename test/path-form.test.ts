@@ -48,3 +48,19 @@ test("an unknown drive's relative paths never acquire the project directory", ()
     expect(alignDiagnostics(other, parse("D:a.ts")).same).toBe(1);
   }
 });
+
+test("a sibling sharing the project name prefix is not inside the project", () => {
+  for (const [cwd, sibling] of [
+    ["/mono/app", "/mono/app-shared/src/a.ts"],
+    ["C:\\mono\\app", "C:\\mono\\app-shared\\src\\a.ts"],
+    ["\\\\host\\share\\app", "\\\\host\\share\\app-shared\\src\\a.ts"],
+  ] as const) {
+    const parse = (file: string) => parseDiagnostics(file + "(5,3): error TS2322: value", cwd);
+    const outside = parse(sibling);
+    expect(alignDiagnostics(outside, parse("../app-shared/src/a.ts")).same).toBe(1);
+    const inside = parse("shared/src/a.ts");
+    expect(alignDiagnostics(outside, inside)).toEqual({
+      same: 0, missing: outside, extra: inside, changed: [],
+    });
+  }
+});
