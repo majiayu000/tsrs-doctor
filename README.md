@@ -75,7 +75,7 @@ tsrs-doctor handles all four.
 4. **Warns about version skew** between the TypeScript commit tsrs ports and your tsgo.
 5. **Writes reports**: `--json` for CI and `--md` to paste into an issue.
 
-Exit codes: `0` for identical diagnostics; `1` for differences or a compile that crashes or times out; `2` for a tool error, including a compiler version probe that times out before compilation.
+Exit codes: `0` for identical diagnostics; `1` for differences or a compile that crashes or times out; `2` for a tool error, including a compiler version probe that times out before compilation. If Bun itself is terminated by a signal, the npm launcher exits with 128 plus the signal number (for example, 143 for SIGTERM on POSIX).
 
 ## Install
 
