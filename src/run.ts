@@ -46,6 +46,12 @@ export function crashReason(r: RunResult): string | undefined {
       /(?:^|[\r\n])fatal error: [^\r\n]+[\r\n]+(?:runtime stack:|goroutine \d+ [^[\r\n]*\[[^\]\r\n]+\]:)(?=[\r\n]|$)/.test(plainStderr)) {
     return "fatal runtime error in stderr";
   }
+  // The JavaScript tsc baseline can abort after emitting some diagnostics.
+  // Require its assertion header and a compiler stack frame, not ordinary stderr.
+  if (r.exitCode === 1 &&
+      /(?:^|[\r\n])Error: Debug Failure\.(?:[ \t][^\r\n]*)?(?:\r\n?|\n)[ \t]+at [^\r\n]*[\\/]lib[\\/](?:_?tsc|typescript)\.js:\d+:\d+\)?(?=[\r\n]|$)/.test(plainStderr)) {
+    return "TypeScript internal error in stderr";
+  }
   if ((r.exitCode === 1 || r.exitCode === 2) && !r.stdout.trim()) {
     return `exit code ${r.exitCode} without diagnostic output on stdout`;
   }
