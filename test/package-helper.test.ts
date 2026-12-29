@@ -48,11 +48,21 @@ test("a compiler helper must return a non-empty binary path", () => {
   });
 });
 
-test("a valid installed compiler helper still selects its binary", () => {
+test("a valid installed compiler helper supplies the timed baseline", () => {
   withCompilerHelper((helper, fake, run) => {
-    writeFileSync(helper, `export default () => ${JSON.stringify(fake)};`);
+    const baseline = fake + "-baseline";
+    const diagnostic = "project.ts(1,1): error TS2322: helper baseline";
+    writeFileSync(baseline, [
+      "#!/bin/sh",
+      'if [ "$1" = --version ]; then echo "Version 7.0.0"; exit 0; fi',
+      `echo "${diagnostic}"`,
+      "exit 2",
+      "",
+    ].join("\n"), { mode: 0o755 });
+    writeFileSync(helper, `export default () => ${JSON.stringify(baseline)};`);
     const result = run();
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("identical diagnostics");
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toContain(`(project: ${baseline})`);
+    expect(result.stdout).toContain(`- ${diagnostic}`);
   });
 });
