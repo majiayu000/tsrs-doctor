@@ -105,7 +105,7 @@ tsrs-doctor vscode [dir] [--undo]
 
 Choose the configuration with Doctor’s `-p` / `--project` option before `--`. Doctor enforces that configuration after compiler passthrough (including response files), so the checked project matches the report. Compiler build mode (`-b` / `--build`) is unsupported: select an individual project to compare instead.
 
-In a monorepo whose root `tsconfig.json` only lists `references`, tsrs-doctor stops and prints a `-p` command for each referenced project, because that config checks no files.
+For a solution-style root such as `{"files":[],"references":[{"path":"./lib"}]}`, tsrs-doctor stops and prints a `-p` command for each referenced project. If the root contains only `{"references":[{"path":"./lib"}]}`, TypeScript still uses its default file selection. Run Doctor at the root to compare those files, or use `-p` to select a referenced project.
 
 If the project keeps legacy TypeScript under `typescript` and installs the native compiler as an npm alias under `typescript7` (for example `"typescript7": "npm:typescript@7.1.0-beta"`), Doctor can use that project alias instead of the bundled compiler. A project `typescript` version 7 or later or `@typescript/native-preview` takes precedence over the alias. Use `--baseline <bin>` to choose an exact binary, including for other alias names.
 
