@@ -29,8 +29,10 @@ test("column and category changes show both headers without claiming a message c
 test("a continuation-only change is visible even when the terminal abbreviates both sides", () => {
   const header = "error TS1000: example";
   const r = changed(header + "\nbefore", header + "\nafter");
+  r.baseline = { ...r.baseline, name: "tsc", version: "Version 5.5.4", legacy: true, source: "--baseline" };
   expect(renderTerminal(r)).toContain("~ " + header + " (continuation differs) [gone in Go mode]");
-  const md = renderMarkdown(r);
-  expect(md).toContain(header + "\nbefore");
-  expect(md).toContain(header + "\nafter");
+  expect(renderMarkdown(r)).toContain([
+    "tsc:", "```", header + "\nbefore", "```",
+    "tsrs:", "```", header + "\nafter", "```",
+  ].join("\n"));
 });
