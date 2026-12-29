@@ -32,3 +32,14 @@ test("exact duplicates, same-column changes and remaining moves are paired in th
     changed: [{ baseline: a, tsrs: x }, { baseline: b, tsrs: y }, { baseline: c, tsrs: z }],
   });
 });
+
+test("exact matches include the category before remaining changes are paired", () => {
+  const error = at(19, "same text");
+  const warning = { ...error, category: "warning" as const };
+  expect(alignDiagnostics([error, warning], [warning])).toEqual({
+    same: 1, missing: [error], extra: [], changed: [],
+  });
+  expect(alignDiagnostics([error], [warning])).toEqual({
+    same: 0, missing: [], extra: [], changed: [{ baseline: error, tsrs: warning }],
+  });
+});
