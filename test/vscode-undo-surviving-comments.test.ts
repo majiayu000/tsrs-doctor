@@ -20,7 +20,7 @@ for (const existed of [false, true]) {
       mkdirSync(state, { recursive: true });
       writeFileSync(join(state, "backup.json"), JSON.stringify({ settingsExisted: existed, previous: {} }));
       writeFileSync(settings, text);
-      const result = Bun.spawnSync(["bun", cli, "vscode", root, "--undo"]);
+      const result = Bun.spawnSync([process.execPath, cli, "vscode", root, "--undo"]);
       expect(result.exitCode).toBe(0);
       const output = readFileSync(settings, "utf8");
       expect(parse(output)).toEqual({ "editor.tabSize": 4 });

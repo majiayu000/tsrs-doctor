@@ -18,7 +18,7 @@ test("only native panic headers in stderr are compiler crashes", () => {
         "printf '%s\\n' '" + stderr + "' >&2",
         "exit " + code,
       ].join("\n"), { mode: 0o755 });
-      return Bun.spawnSync(["bun", CLI, dir, "--runs", "1", "--baseline", bin, "--tsrs", bin]);
+      return Bun.spawnSync([process.execPath, CLI, dir, "--runs", "1", "--baseline", bin, "--tsrs", bin]);
     }
     const benign = run("compiler: inspecting src/panic.ts", 2);
     expect(benign.exitCode).toBe(0);

@@ -11,7 +11,7 @@ test("unsafe integer options are rejected before compiler resolution", () => {
     writeFileSync(join(dir, "tsconfig.json"), "{}");
     const missing = join(dir, "not-a-compiler");
     const run = (flag: string, value: string) => Bun.spawnSync(
-      ["bun", CLI, dir, flag, value, "--baseline", missing, "--tsrs", missing],
+      [process.execPath, CLI, dir, flag, value, "--baseline", missing, "--tsrs", missing],
       { stdout: "pipe", stderr: "pipe" },
     );
     for (const flag of ["--runs", "--timeout"]) {
