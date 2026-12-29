@@ -36,12 +36,13 @@ test("new setup rejects a conflicting SDK launcher before changing workspace fil
         mkdirSync(p.shim);
         writeFileSync(join(p.shim, "notes.txt"), "local notes");
       } else writeFileSync(p.shim, custom, { mode: 0o640 });
+      const beforeMode = statSync(p.shim).mode & 0o777;
       const result = p.run();
       const unchanged = readFileSync(p.settings, "utf8") === original &&
         readdirSync(p.folder).join(",") === "tsgo" &&
         (mode === "directory"
           ? readFileSync(join(p.shim, "notes.txt"), "utf8") === "local notes"
-          : readFileSync(p.shim, "utf8") === custom && (statSync(p.shim).mode & 0o777) === 0o640);
+          : readFileSync(p.shim, "utf8") === custom && (statSync(p.shim).mode & 0o777) === beforeMode);
       if (result.exitCode !== 2 || !result.stderr.toString().includes("tsgo") || !unchanged) {
         errors.push(JSON.stringify({ mode, exit: result.exitCode, unchanged }));
       }
