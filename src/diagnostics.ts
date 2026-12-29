@@ -32,7 +32,9 @@ export function parseDiagnostics(output: string, cwd?: string): Diagnostic[] {
     if (lf >= 0 && lf < start) lf = output.indexOf("\n", start);
     if (line === "") continue;
     // A relative file name can start with whitespace. Match full headers before continuations.
-    let m = FILE_RE.exec(line);
+    // All file headers contain this literal delimiter. Avoid scanning long
+    // message chains with the full header regex when it cannot match.
+    let m = line.length < 256 || line.includes("): ") ? FILE_RE.exec(line) : null;
     if (m) {
       const file = normalizePath(m[1]!);
       out.push({ kind: "file", file, line: +m[2]!, col: +m[3]!, category: m[4]!, code: +m[5]!, text: m[6] ?? "" });
