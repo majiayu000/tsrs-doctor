@@ -158,5 +158,6 @@ export async function resolveBaseline(projectDir: string, explicit?: string, tim
 
 /** "Version 7.1.0-dev.20260930.4 (tsrs ...)" -> "7.1.0-dev.20260930.4" */
 export function tsVersionOf(versionLine: string): string | undefined {
-  return /^[ \t]*Version[ \t]+(\S+)/m.exec(versionLine)?.[1];
+  const plain = versionLine.replace(/\x1b\[[0-9;:]*m/g, "");
+  return /^[ \t]*Version[ \t]+(\S+)/m.exec(plain)?.[1];
 }
