@@ -88,20 +88,22 @@ function finish(output: Output, rollback: boolean): void {
 export function writeReportPair(jsonPath: string, json: string, mdPath: string, md: string): void {
   const first = prepare("json", jsonPath);
   let second: Output | undefined;
-  let rollback = true;
+  let jsonWritten = false;
+  let mdWritten = false;
   try {
     second = prepare("md", mdPath);
     if (first.id.dev === second.id.dev && first.id.ino === second.id.ino) {
       throw new DoctorError("--json and --md must use different output paths");
     }
-    rollback = false;
     fill(first, json);
+    jsonWritten = true;
     fill(second, md);
+    mdWritten = true;
   } finally {
     try {
-      if (second) finish(second, rollback);
+      if (second) finish(second, !mdWritten);
     } finally {
-      finish(first, rollback);
+      finish(first, !jsonWritten);
     }
   }
 }
