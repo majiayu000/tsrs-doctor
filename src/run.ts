@@ -13,7 +13,7 @@ export interface RunResult {
 
 export async function runOnce(bin: string, args: string[], cwd: string, timeoutSec: number): Promise<RunResult> {
   const start = performance.now();
-  const proc = Bun.spawn([bin, ...args], { cwd, stdout: "pipe", stderr: "pipe", timeout: timeoutSec * 1000 });
+  const proc = Bun.spawn([bin, ...args], { cwd, stdout: "pipe", stderr: "pipe", timeout: timeoutSec * 1000, killSignal: "SIGKILL" });
   const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
   await proc.exited;
   const wallMs = performance.now() - start;
