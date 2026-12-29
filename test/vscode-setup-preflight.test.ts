@@ -43,12 +43,18 @@ test("a non-tsrs executable does not change existing JSONC or create a backup", 
 
 test("a healthy local compiler still produces a working relative shim", () => {
   withProject((root, bin) => {
-    writeFileSync(bin, "#!/bin/sh\nprintf 'Version 7.1 (tsrs fixture)\\n'\n", { mode: 0o755 });
+    writeFileSync(bin, [
+      "#!/bin/sh",
+      'if [ "$#" -eq 1 ] && [ "$1" = --version ]; then echo "Version 7.1 (tsrs fixture)"; exit 0; fi',
+      'if [ "$#" -eq 2 ] && [ "$1" = --lsp ] && [ "$2" = --stdio ]; then exec cat; fi',
+      "exit 2",
+    ].join("\n") + "\n", { mode: 0o755 });
     setupVscode(root, quiet);
     const settings = parse(readFileSync(join(root, ".vscode", "settings.json"), "utf8"));
     expect(settings["js/ts.tsdk.path"]).toBe(TSDK_DIR);
-    const probe = Bun.spawnSync([join(root, TSDK_DIR, "tsgo"), "--version"]);
+    const message = "Content-Length: 2\r\n\r\n{}";
+    const probe = Bun.spawnSync([join(root, TSDK_DIR, "tsgo"), "--lsp", "--stdio"], { stdin: Buffer.from(message) });
     expect(probe.exitCode).toBe(0);
-    expect(probe.stdout.toString()).toContain("tsrs fixture");
+    expect(probe.stdout.toString()).toBe(message);
   });
 });
