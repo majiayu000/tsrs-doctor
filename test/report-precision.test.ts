@@ -65,3 +65,24 @@ test("near ties keep a visible difference in comparison multipliers", () => {
   }
   expect(JSON.stringify(report)).toBe(before);
 });
+
+test("benchmark tables keep wall, CPU and peak RSS under the correct compiler and column", () => {
+  const r = fixture();
+  const fixed = (n: number) => ({ min: n, median: n, max: n });
+  const measure = (wall: number, cpu: number, mib: number) => ({
+    wallMs: fixed(wall), cpuMs: fixed(cpu), maxRssBytes: fixed(mib * 1024 * 1024),
+  });
+  r.perf!.baseline = measure(1000, 3000, 5);
+  r.perf!.tsrs = measure(2000, 4000, 6);
+  const headings = ["wall", "cpu (user+sys)", "peak RSS"];
+  const rows = [["tsgo", "1.00s", "3.00s", "5 MiB"], ["tsrs", "2.00s", "4.00s", "6 MiB"]];
+  const terminal = renderTerminal(r).split("\n").map((line) => line.trim().split(/ {2,}/));
+  const markdown = renderMarkdown(r).split("\n").filter((line) => line.startsWith("|"))
+    .map((line) => line.slice(1, -1).split("|").map((cell) => cell.trim()));
+  expect(terminal).toContainEqual(headings);
+  expect(markdown).toContainEqual(["", ...headings]);
+  for (const row of rows) {
+    expect(terminal).toContainEqual(row);
+    expect(markdown).toContainEqual(row);
+  }
+});
