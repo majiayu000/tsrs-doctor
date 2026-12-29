@@ -31,7 +31,12 @@ test("format only the visible prefix, even when it ends inside a different group
     const { r, reads } = fixture(missing, extra, changed);
     const output = renderTerminal(r);
     expect(output).toContain("… 6 more; use --md or --json for the full list");
-    expect(output.match(/\[gone in Go mode\]/g)).toHaveLength(20);
+    const expected = [
+      ...Array.from({ length: missing }, (_, i) => `- missing-${i}`),
+      ...Array.from({ length: extra }, (_, i) => `+ extra-${i}`),
+      ...Array.from({ length: changed }, (_, i) => `~ tsgo: before-${i} → tsrs: after-${i}`),
+    ].slice(0, 20).map((line) => `  ${line} [gone in Go mode]`);
+    expect(output.split("\n").filter((line) => /^  [-+~] /.test(line))).toEqual(expected);
     expect(output).not.toContain("second line");
     expect(reads()).toBe(20);
     expect(renderMarkdown(r)).toContain("after-" + (changed - 1) + "\nsecond line");
