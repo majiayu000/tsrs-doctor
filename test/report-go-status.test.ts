@@ -36,3 +36,21 @@ test("successful Go comparisons still distinguish resolved and persistent differ
     expect(md.match(gone ? /\[gone in Go mode\]/g : /^persistent$/gm)).toHaveLength(3);
   }
 });
+
+test("Go recovery stays attached to the extra diagnostic that disappeared", () => {
+  const r = report(false);
+  const [remaining, resolved] = ["error TS1010: still present", "error TS1011: recovered"] as const;
+  r.diagnostics.tsrsCount = 3;
+  r.diagnostics.extra = [
+    { text: remaining, goneInGoMode: false, unstableInBaseline: false },
+    { text: resolved, goneInGoMode: true, unstableInBaseline: false },
+  ];
+  const terminal = renderTerminal(r).split("\n").filter((line) => line.startsWith("  + "));
+  expect(terminal).toEqual(["  + " + remaining, "  + " + resolved + " [gone in Go mode]"]);
+  const md = renderMarkdown(r);
+  const body = md.split("### Extra in tsrs\n")[1]?.split("\n### ")[0];
+  expect(body?.trim()).toBe([
+    "persistent", "", "```", remaining, "```", "",
+    "[gone in Go mode]", "", "```", resolved, "```",
+  ].join("\n"));
+});
