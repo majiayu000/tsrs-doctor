@@ -1,16 +1,12 @@
 import { expect, test } from "bun:test";
+import { findRealNode, isRealNode } from "./real-node.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const launcher = resolve(import.meta.dir, "../bin/tsrs-doctor.js");
-const node = Bun.which("node");
-function isRealNode(bin: string): boolean {
-  const probe = spawnSync(bin, ["-p", "process.release.name === 'node' && !process.versions.bun"], { encoding: "utf8" });
-  return probe.status === 0 && probe.stdout?.trim() === "true";
-}
-const realNode = node && isRealNode(node);
+const node = findRealNode();
 
 test.skipIf(process.platform === "win32")("unusable node shims do not enable the launcher signal test", () => {
   const dir = mkdtempSync(join(tmpdir(), "tsrs-node-probe-"));
@@ -25,7 +21,7 @@ test.skipIf(process.platform === "win32")("unusable node shims do not enable the
   }
 });
 
-test.skipIf(process.platform === "win32" || !realNode)("npm launcher preserves a signalled Bun exit", () => {
+test.skipIf(process.platform === "win32" || !node)("npm launcher preserves a signalled Bun exit", () => {
   const dir = mkdtempSync(join(tmpdir(), "tsrs-launcher-signal-"));
   try {
     const bun = join(dir, "bun");

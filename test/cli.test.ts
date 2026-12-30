@@ -1,11 +1,13 @@
 // End-to-end: run the CLI against small fixture projects with the bundled tsrs and tsgo.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { findRealNode } from "./real-node.ts";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const CLI = resolve(import.meta.dir, "..", "src", "cli.ts");
+const node = findRealNode();
 let dir: string;
 
 function project(name: string, files: Record<string, string>): string {
@@ -282,19 +284,18 @@ describe("cli", () => {
     expect(r.err).not.toContain("EISDIR");
   });
 
-  test("the node launcher forwards arguments and the exit code", () => {
+  test.skipIf(!node || !Bun.which("bun"))("the node launcher forwards arguments and the exit code", () => {
     const launcher = resolve(import.meta.dir, "..", "bin", "tsrs-doctor.js");
-    const r = Bun.spawnSync(["node", launcher, "--bogus"], { stdout: "pipe", stderr: "pipe" });
+    const r = Bun.spawnSync([node!, launcher, "--bogus"], { stdout: "pipe", stderr: "pipe" });
     expect(r.exitCode).toBe(2);
     expect(r.stderr.toString()).toContain("tsrs-doctor:");
   });
 
-  test.skipIf(!!Bun.spawnSync(["node", "-p", "process.versions.bun ?? ''"]).stdout.toString().trim())(
+  test.skipIf(!node)(
     "the node launcher explains that Bun is required when it is missing",
     () => {
       const launcher = resolve(import.meta.dir, "..", "bin", "tsrs-doctor.js");
-      const node = Bun.which("node")!;
-      const r = Bun.spawnSync([node, launcher], { stdout: "pipe", stderr: "pipe", env: { PATH: "/nonexistent" } });
+      const r = Bun.spawnSync([node!, launcher], { stdout: "pipe", stderr: "pipe", env: { PATH: "/nonexistent" } });
       expect(r.exitCode).toBe(2);
       expect(r.stderr.toString()).toContain("needs Bun");
     },
