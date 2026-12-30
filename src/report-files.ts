@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readlinkSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readlinkSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, isAbsolute, sep } from "node:path";
 import { DoctorError } from "./resolve.ts";
 
@@ -68,8 +68,16 @@ type Output = ReturnType<typeof prepare>;
 
 function fill(output: Output, contents: string): void {
   try {
-    if (output.id.isFile()) ftruncateSync(output.fd, 0);
-    writeFileSync(output.fd, contents);
+    if (!output.id.isFile() || output.created) {
+      writeFileSync(output.fd, contents);
+      return;
+    }
+    // Preserve the previous file if the first write is rejected. If the
+    // write is short, trim the old suffix before attempting the remainder.
+    const bytes = Buffer.from(contents);
+    const written = bytes.length ? writeSync(output.fd, bytes) : 0;
+    ftruncateSync(output.fd, written);
+    if (written < bytes.length) writeFileSync(output.fd, bytes.subarray(written));
   } catch (error) {
     outputError(error, output.option, output.path);
   }
