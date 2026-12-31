@@ -70,16 +70,28 @@ export function createDiagnosticParser(cwd: string): (output: string) => Diagnos
   };
 }
 
-// Compilers commonly print many consecutive diagnostics for one file.
-// Keep just the last raw spelling, scoped to this invocation.
+// Keep the two most recently used raw spellings, scoped to this invocation.
+// Alternating diagnostics from two files need not repeat lexical normalization.
 function pathNormalizer(cwd?: string) {
   const prefix = cwd ? normalizeLexicalPath(cwd).replace(/\/?$/, "/") : undefined;
   const absoluteCwd = prefix !== undefined && (posix.isAbsolute(prefix) || /^[A-Za-z]:\//.test(prefix));
   const windowsCwd = prefix && (/^[A-Z]:\//.test(prefix) || /^\/\/(?![?.]\/)[^/]+\/[^/]+\//.test(prefix)) ? prefix : undefined;
   let previous: string | undefined;
-  let normalized: string;
+  let normalized = "";
+  let older: string | undefined;
+  let olderNormalized = "";
   return (path: string) => {
     if (path !== previous) {
+      if (path === older) {
+        older = previous;
+        previous = path;
+        const result = olderNormalized;
+        olderNormalized = normalized;
+        normalized = result;
+        return normalized;
+      }
+      older = previous;
+      olderNormalized = normalized;
       normalized = normalizeLexicalPath(path, windowsCwd);
       // Files in a sibling package can be printed as ../shared/a.ts or by
       // absolute path. Resolve only escaping relative names, lexically, so
