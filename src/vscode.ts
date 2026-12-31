@@ -95,7 +95,9 @@ export function setupVscode(root: string, log: (s: string) => void = console.log
   const backupPath = join(root, BACKUP);
   const backupExists = existsSync(backupPath);
   // Never edit settings around a backup that cannot support a later undo.
-  if (backupExists) readUndoBackup(backupPath);
+  if (backupExists && readUndoBackup(backupPath).settingsExisted && !settingsExisted) {
+    throw new DoctorError(`Pre-existing ${SETTINGS} is missing; restore it before running setup again. The original backup was kept.`);
+  }
   const ignorePath = join(root, IGNORE);
   const existingIgnore = backupExists ? undefined : generatedFileState(ignorePath, IGNORE_RULES);
   if (existingIgnore === "other") {
