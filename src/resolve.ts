@@ -30,8 +30,10 @@ function findPackageDir(from: string, name: string): string | undefined {
 }
 
 function packageMajor(version: string): number | undefined {
-  const major = /^(0|[1-9]\d*)\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.exec(version)?.[1];
-  return major === undefined ? undefined : Number(major);
+  const match = /^(0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+  // Numeric prerelease identifiers cannot be zero-padded; build identifiers can.
+  if (!match || match[2]?.split(".").some((id) => /^0\d+$/.test(id))) return undefined;
+  return Number(match[1]);
 }
 
 function readPackageMajor(pkgDir: string): number {

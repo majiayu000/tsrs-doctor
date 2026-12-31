@@ -58,6 +58,10 @@ test("CLI selects the project native alias instead of a version-skewed bundled c
     const { baseline, tsrs } = invoke();
     expect(baseline).toMatchObject({ version: "Version 7.1.0-beta", source: "project" });
     expect(tsrs).toMatchObject({ version: "Version 7.1.0-beta (tsrs fixture)", source: "project" });
+    // Zero-padded build identifiers are valid, unlike numeric prerelease identifiers.
+    const build = JSON.stringify({ name: "typescript", version: "7.1.0-rc.0+build.01", type: "module" });
+    install(packages, "typescript7", build, "7.1.0-rc.0+build.01");
+    expect(invoke().baseline).toMatchObject({ version: "Version 7.1.0-rc.0+build.01", source: "project" });
   });
 });
 
@@ -67,6 +71,7 @@ test("CLI ignores alias manifests that do not identify a native TypeScript packa
       '{"name":"unrelated","version":"7.1.0","type":"module"}',
       '{"name":"typescript","version":"6.0.0","type":"module"}',
       '{"name":"typescript","version":"7.invalid","type":"module"}',
+      '{"name":"typescript","version":"7.1.0-dev..1","type":"module"}',
       '{',
     ]) {
       install(packages, "typescript7", metadata, "7.1.0");

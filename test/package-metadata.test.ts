@@ -21,6 +21,12 @@ test("broken TypeScript package metadata gets a path-specific CLI error", () => 
       expect(stderr).toContain("tsrs-doctor: " + realpathSync(manifest) + ":");
       expect(stderr).not.toContain(" at readVersion");
     }
+    for (const version of ["7.01.0", "7.1.00", "7.1.0-dev..1", "7.1.0-rc.01", "7.1.0+build_", "7.1.0+build."]) {
+      writeFileSync(manifest, JSON.stringify({ version }));
+      const result = run();
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr.toString()).toContain(realpathSync(manifest) + ": expected a valid package version");
+    }
     writeFileSync(manifest, '{"version":"7.0.0"}');
     const result = run();
     expect(result.exitCode).toBe(2);
