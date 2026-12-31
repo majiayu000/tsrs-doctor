@@ -7,13 +7,13 @@
 
 **Compare tsgo (TypeScript 7) and [tsrs](https://github.com/oxc-project/tsrs), the Rust port of the TypeScript compiler, on your own repo: one command for a diagnostics diff, a speed and memory benchmark, and VS Code setup.**
 
-Install the [published npm package](https://www.npmjs.com/package/tsrs-doctor) with Bun ≥ 1.1:
+To run the [published npm release](https://www.npmjs.com/package/tsrs-doctor) pinned to 0.1.0:
 
 ```sh
 bunx tsrs-doctor@0.1.0 /path/to/your-project
 ```
 
-Or run the CLI from a source checkout:
+For the behavior documented below, run a source checkout with [Bun](https://bun.sh) ≥ 1.2.6. For example, [v0.1.0](https://github.com/majiayu000/tsrs-doctor/blob/v0.1.0/src/cli.ts#L86-L90) compares diagnostics from the first timed pair; the current checkout also detects differences that appear only in later pairs.
 
 ```sh
 git clone https://github.com/majiayu000/tsrs-doctor.git
