@@ -97,6 +97,12 @@ async function compare(dir: string, values: Record<string, string | boolean | un
     if (typeof output === "string" && sameReportDestination(output, tsconfigPath)) {
       throw new DoctorError(`--${option} report would overwrite the selected tsconfig: ${tsconfigPath}`);
     }
+    for (const compiler of ["baseline", "tsrs"] as const) {
+      const binary = values[compiler];
+      if (typeof output === "string" && typeof binary === "string" && sameReportDestination(output, resolve(binary))) {
+        throw new DoctorError(`--${option} report would overwrite the --${compiler} compiler: ${binary}`);
+      }
+    }
   }
   rejectSolutionConfig(tsconfigPath, tsconfig, dir);
   const runs = positiveInt(values.runs as string | undefined, 3, "--runs");
