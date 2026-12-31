@@ -211,6 +211,15 @@ export function alignDiagnostics(baseline: Diagnostic[], tsrs: Diagnostic[]): Al
       continue;
     }
 
+    // When all occurrences already agree in encounter order, no index or
+    // match flags are needed. Differing or reordered groups keep the exact
+    // occurrence matching below.
+    if (b.length === t.length && b.every((d, i) =>
+      d.col === t[i]!.col && d.category === t[i]!.category && d.text === t[i]!.text)) {
+      result.same += b.length;
+      continue;
+    }
+
     // Index in reverse so pop() consumes the first exact occurrence. Keep
     // unpaired entries in encounter order for the existing change pairing.
     const positions = new Map<string, number[]>();
