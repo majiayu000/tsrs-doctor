@@ -36,15 +36,15 @@ tsrs-doctor vscode [dir] [--undo]    # 写入 / 回滚 VS Code 配置
 
 按以下顺序找，找到就停，报告里写明路径、版本和来源：
 
-1. `--tsrs` / `--baseline` 参数；
+1. `--tsrs` / `--baseline` 指定的可执行文件。相对路径从启动 Doctor 的目录解析；随后版本探测和编译均在目标项目目录中运行；
 2. 项目自己的 `node_modules`（从 dir 往上逐级找）：
    - tsrs：`node_modules/tsrs` → 调用包内的 `lib/getExePath.js`（它会处理 `TSRS_BINARY`、平台包和 gnu/musl）；
    - 参照：`typescript` 版本 ≥ 7 → 包内 `lib/getExePath.js` 拿原生 `tsc`；否则 `@typescript/native-preview` → 原生 `tsgo`；
 3. tsrs-doctor 自带的依赖（`tsrs` 与它 pin 的 `typescript@7.1.0-dev`）。
 
-项目里只有 TS 5/6 时**不**拿它当参照，而是用自带的 TS 7：tsrs 对齐的是 TS 7，拿 5/6 比较会被大量设计上的差异淹没。确实想和 5/6 比时，用 `--baseline node_modules/.bin/tsc` 显式指定，报告顶部会加警告。
+项目里只有 TS 5/6 时**不**拿它当参照，而是用自带的 TS 7：tsrs 对齐的是 TS 7，拿 5/6 比较会被大量设计上的差异淹没。确实想和 5/6 比时，可用绝对路径选择目标项目的 tsc：`tsrs-doctor /path/to/project --baseline /path/to/project/node_modules/.bin/tsc`。报告会提示这不是同一个 TypeScript 版本。
 
-**一律直接运行原生二进制**，不经过 node 启动器：否则计时会多出 node 启动开销，RSS 量到的也是 node 进程。
+自动发现 tsrs / TS 7 时，Doctor 直接执行包内 helper 返回的原生二进制。显式指定 `--baseline` 或 `--tsrs` 时，Doctor 按原样运行该文件，不会绕过启动脚本。例如用 JS 版 tsc 作参照时，墙钟时间包含 Node 启动开销；此时不能把 CPU 和峰值 RSS 当成原生编译器的测量值。
 
 版本一致性：tsrs 的 `--version` 会打印它移植的 TS 版本（`Version 7.1.0-dev.20260930.4 (tsrs …)`），和参照编译器的 `--version` 比较，不一致时报告顶部给出警告，因为不同 TS 提交本来就可能有不同诊断。
 
