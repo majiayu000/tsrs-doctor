@@ -205,6 +205,11 @@ function inlineCode(value: string): string {
   return marker + (pad ? " " + value + " " : value) + marker;
 }
 
+function markdownVersion(value: string): string {
+  // Compiler wrappers can color their banners. Keep the raw banner in JSON.
+  return inlineCode(value.replace(/\x1b\[[0-9;:]*m/g, "").replace(/\r\n?|\n/g, " "));
+}
+
 function fence(s: string): string {
   // A multi-line diagnostic can itself include a Markdown fence.
   const marker = backtickMarker(s, 3);
@@ -228,8 +233,8 @@ export function renderMarkdown(r: Report): string {
       ["", ""],
       ["project", inlineCode(r.tsconfig)],
       ["command", inlineCode(`<compiler> ${r.args.map(quoteReportArgument).join(" ")}`)],
-      ["baseline", `${inlineCode(r.baseline.version.replace(/\r\n?|\n/g, " "))} (${r.baseline.source})`],
-      ["tsrs", `${inlineCode(r.tsrs.version.replace(/\r\n?|\n/g, " "))} (${r.tsrs.source})`],
+      ["baseline", `${markdownVersion(r.baseline.version)} (${r.baseline.source})`],
+      ["tsrs", `${markdownVersion(r.tsrs.version)} (${r.tsrs.source})`],
       ["platform", r.platform],
       ["date", r.date],
     ]),
