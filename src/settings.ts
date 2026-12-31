@@ -6,6 +6,14 @@ export function duplicateSetting(text: string, keys: string[], parent?: string):
   const seen = new Set<string>();
   let duplicate: string | undefined;
   visit(text, {
+    onObjectBegin(_offset, _length, _line, _column, path) {
+      const scope = path();
+      return scope.length === 0 || (parent !== undefined && scope.length === 1 && scope[0] === parent);
+    },
+    onArrayBegin() { return false; },
+    // End callbacks must be present for jsonc-parser to resume sibling visits.
+    onObjectEnd() {},
+    onArrayEnd() {},
     onObjectProperty(key, _offset, _length, _line, _column, path) {
       if (!keys.includes(key)) return;
       const scope = path();
